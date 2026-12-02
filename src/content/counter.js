@@ -160,7 +160,8 @@
    * @property {Element} icon Its icon.
    * @property {HTMLElement} num Its num().
    * @property {number} add How many are arriving.
-   * @property {(n: number, roll?: {animate?: boolean, most?: number, settle?: number}) => Promise<void>} release
+   * @property {(n: number, o?: {animate?: boolean, most?: number, settle?: number, roll?: {ms: number, easing: string}}) => Promise<void>} release
+   *   `o` is to()'s options.
    */
 
   /** The counter's page was left or hidden, so nothing should fall into it. @param {Arrival} c */

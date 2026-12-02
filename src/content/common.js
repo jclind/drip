@@ -333,7 +333,7 @@
 
   /**
    * The video left on screen after a successful block, shared by home and the welcome tour.
-   * @param {{title: string, channel: string}} video
+   * @param {{id: string, title: string, channel: string}} video
    * @param {HTMLElement} thumb
    * @param {{counted: boolean, disabled: boolean, onReveal: () => void, onClose: () => void}} o
    */

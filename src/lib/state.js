@@ -428,7 +428,7 @@
    * Buys a drop's minutes. In Dry hours there are no new drops (Q32), and `until` says when they end. In the 5 minutes
    * before, there are none either, since the minutes would stop at the start: `at` says when that is.
    * @param {State} state @param {number} [now] Without it, Dry hours don't count.
-   * @returns {{ok: true} | {ok: false, error: string, until?: number, at?: number}}
+   * @returns {{ok: boolean, error?: string, until?: number, at?: number}} `error` is set when `ok` is false.
    */
   function spendWatch(state, now) {
     if (!state.settings.clock) return { ok: false, error: 'clock-off' };
@@ -501,6 +501,8 @@
    * @param {State} state
    * @param {string} videoId
    * @param {number} [now]
+   * @returns {{ok: boolean, bought?: boolean, error?: string, until?: number, at?: number}} `bought` is missing on a
+   *   refusal.
    */
   function buyIfOut(state, videoId, now) {
     if (!state.settings.clock || state.watchSecondsLeft > 0 || freeToStart(state, videoId)) return { ok: true, bought: false };
