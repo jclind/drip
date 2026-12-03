@@ -463,7 +463,7 @@
   function lockMoving() {
     if (stage.querySelector('#drip-lock.is-leaving, #drip-lock.is-draining')) return true;
     const panel = stage.querySelector('#drip-lock .drip-lock-panel');
-    const running = (/** @type {Element} */ el) => el.getAnimations().some((a) => a.playState === 'running' || a.playState === 'pending');
+    const running = (/** @type {Element} */ el) => el.getAnimations().some((a) => a.playState === 'running');
     return (!!panel && running(panel)) || running(stage);
   }
 
