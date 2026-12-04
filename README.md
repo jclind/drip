@@ -1,4 +1,9 @@
-# drip
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="store/logo/drip-logo-light.svg">
+    <img src="store/logo/drip-logo.svg" alt="drip: YouTube without the feed" width="280">
+  </picture>
+</h1>
 
 A Chrome extension that takes away YouTube's home page grid. You get a daily allowance of cards and drops. A card reveals one recommended video. A drop buys 15 minutes of watching. Videos you save go in the Stash, which you can open for free.
 

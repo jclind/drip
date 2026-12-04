@@ -15,6 +15,7 @@ The letters are outlines of Inter (800 for the name, 700 for the line), so the f
 
 - The store's small promo tile, `store/images-v5/tile.png`: the logo on pale blue (`#e5f1fc`) over the water strip.
 - The five store screenshots: the wordmark above each headline, 34px high.
+- The repo's `README.md`: the logo as the page's heading, 280px wide, and `drip-logo-light.svg` on GitHub's dark theme.
 - The welcome page: the page's own drop icon beside `src/welcome/wordmark.svg`, a mask of the letters that takes the text color in both themes.
 
 ## Rebuild
