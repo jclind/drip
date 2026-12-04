@@ -62,6 +62,9 @@ function pages() {
         ...pick('search.js', search, ['results', 'primary', 'video']),
         // search.js reads these inside each video row.
         ...pick('search.js', search, ['link', 'title', 'channel', 'length', 'saveSlot'], search.video),
+        // early.css hides this box, which YouTube lays over the thumbnail under the pointer. If it's renamed, a click
+        // on a thumbnail does nothing again.
+        ['early.css hover preview', 'ytd-video-preview-loader'],
       ],
     },
     {

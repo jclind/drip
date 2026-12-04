@@ -369,3 +369,12 @@ test('early.css hides the marked chip only while Hide Shorts is on (Q2)', () => 
   assert.ok(hiding.includes('html[data-drip-hide-shorts] ytd-search yt-chip-cloud-chip-renderer[data-drip-shorts-chip]'));
   assert.ok(!hiding.some((s) => s.includes('data-drip-shorts-chip') && !s.startsWith('html[data-drip-hide-shorts]')));
 });
+
+// YouTube lays ytd-video-preview-loader over the hovered thumbnail. With only the preview inside it hidden, the empty
+// box took every click on a search thumbnail (Jesse, 2026-12-04).
+test('early.css hides the hover preview and the box YouTube lays over the thumbnail, in every mode', () => {
+  const css = fs.readFileSync(path.join(SRC, 'content/early.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = /([^{}]+)\{([^}]*)\}/g;
+  const hiding = [...css.matchAll(rule)].filter((m) => /display:\s*none/.test(m[2])).flatMap((m) => m[1].split(',').map((s) => s.trim()));
+  for (const sel of ['ytd-video-preview-loader', 'ytd-video-preview', '#inline-preview-player']) assert.ok(hiding.includes(sel), sel);
+});

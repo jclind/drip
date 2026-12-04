@@ -41,7 +41,10 @@ yt-lockup-view-model {
   }
 }
 
-/* Hover previews stay hidden in every mode, including their inline player. */
+/* Hover previews stay hidden in every mode, including their inline player. YouTube lays ytd-video-preview-loader over
+   the thumbnail under the pointer, so it goes too. Left in place with its preview hidden, it takes the click meant for
+   the thumbnail (Jesse, 2026-12-04). */
+ytd-video-preview-loader,
 ytd-video-preview,
 ytd-video-preview #player,
 #inline-preview-player {
