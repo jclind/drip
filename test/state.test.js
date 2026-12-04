@@ -32,7 +32,7 @@ test('API contains every contract name, and defaults are frozen', () => {
     'watchedSummary', 'weekView', 'cardsLine', 'redirectTarget', 'upNextIsPick', 'earlyLocked', 'toolbarGlass', 'toolbarPlaying',
     'exportData', 'importData', 'resetData', 'REASON_MAX', 'isOlder', 'newer',
     'ALLOW_MAX', 'channelId', 'cleanChannel', 'sameChannel', 'allowChannel', 'removeAllowed', 'blockChannel', 'unblockChannel',
-    'cancelChannelPending', 'applyChannelsPending', 'seenChannel', 'channelFromPage', 'allowedVideo', 'isFree', 'freeToStart', 'plannedChannels', 'allowCount', 'isAllowedOrWaiting',
+    'cancelChannelPending', 'applyChannelsPending', 'seenChannel', 'seenChannelIsNews', 'channelFromPage', 'allowedVideo', 'isFree', 'freeToStart', 'plannedChannels', 'allowCount', 'isAllowedOrWaiting',
   ].sort());
   assert.ok(Object.isFrozen(D.DEFAULT_SETTINGS));
   assert.deepEqual(D.DEFAULT_SETTINGS, {

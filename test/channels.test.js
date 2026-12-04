@@ -157,6 +157,34 @@ test('a sighting with ids and a name fills in an entry that lacked one', () => {
   assert.deepEqual(state.channels.block[0].ids, ['@veritasium', 'UCHnyfMqiRRG1u-2MsSQLbXA']);
 });
 
+test('seenChannelIsNews says what seenChannel would do, and changes nothing', () => {
+  const state = settled();
+  const uc = 'UCHnyfMqiRRG1u-2MsSQLbXA';
+  D.blockChannel(state, { ids: ['@veritasium'], name: '' });
+  const before = JSON.stringify(state);
+  for (const seen of [
+    { ids: ['@veritasium'], name: 'Veritasium' },
+    { ids: ['@veritasium', uc], name: '' },
+    { ids: ['@veritasium'], name: '' },
+    { ids: [], name: 'Veritasium' },
+    { ids: ['@someoneelse'], name: 'Someone' },
+    null,
+  ]) {
+    const copy = JSON.parse(before);
+    assert.equal(D.seenChannelIsNews(state, seen), D.seenChannel(copy, seen).changed, JSON.stringify(seen));
+  }
+  assert.equal(JSON.stringify(state), before, 'asking changes nothing');
+  assert.equal(D.seenChannelIsNews(state, { ids: ['@veritasium'], name: 'Veritasium' }), true);
+  // An entry keeps four ids. A fifth has no room, so it isn't news.
+  state.channels.block[0] = { ids: ['@veritasium', uc, '@old1', '@old2'], name: 'Veritasium' };
+  assert.equal(D.seenChannelIsNews(state, { ids: ['@veritasium', '@new'], name: 'Veritasium' }), false);
+  assert.equal(D.seenChannel(state, { ids: ['@veritasium', '@new'], name: 'Veritasium' }).changed, false);
+  // A change that waits for the reset counts too.
+  const fresh = settled();
+  D.allowChannel(fresh, { ids: ['@veritasium'], name: '' });
+  assert.equal(D.seenChannelIsNews(fresh, { ids: ['@veritasium'], name: 'Veritasium' }), true);
+});
+
 test('allowedVideo makes a video free only for a channel on the allow list, by id', () => {
   const state = settled();
   state.channels.allow.push({ ...VERI });
