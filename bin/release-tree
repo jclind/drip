@@ -17,17 +17,23 @@ const LEFT_OUT = ['src/devpanel', 'icons/source'];
 // The worker's imports of src/devpanel and the comment above them (src/background.js).
 const DEV_IMPORTS = /(?:^\/\/[^\n]*\n)*(?:^importScripts\('devpanel\/[^']+'\);\n)+/gm;
 
-/** Names from the dev tools that no shipped file may hold. */
-const DEV_ANYWHERE = ['onMessageExternal', 'handleDev', 'runDevAction', 'runClock', 'DripDevClock', 'externally_connectable'];
+// Settings' page, and the parts of it only the dev tools use: the Developer mode section, the sample data note, and the
+// tag that loads src/devpanel/settings.js. Each sits between a dev-only comment and a /dev-only comment.
+const SETTINGS_PAGE = 'src/options/options.html';
+const DEV_MARKUP = /^[ \t]*<!-- dev-only\b[^>]*-->\n[\s\S]*?^[ \t]*<!-- \/dev-only -->\n/gm;
+
 /**
- * And names the worker, the rules, and the manifest may not hold either. Settings (src/options) still asks for
- * devStatus and keeps its Developer mode section hidden when the worker doesn't know the message.
+ * Names from the dev tools that no shipped file may hold. 1.0.0's Settings held some of them: it shipped the Developer
+ * mode section hidden, and asked the worker for devStatus on every load.
  */
-const DEV_IN_CORE = [...DEV_ANYWHERE, 'devStatus', 'devAction', 'setDevMode', 'devpanel', 'localhost'];
+const DEV_ANYWHERE = ['onMessageExternal', 'handleDev', 'runDevAction', 'runClock', 'DripDevClock', 'externally_connectable',
+  'devStatus', 'devAction', 'setDevMode', 'devpanel', 'DripProfiles', 'devMode', 'dev-only'];
+/** And a name the worker, the rules, and the manifest may not hold either. */
+const DEV_IN_CORE = [...DEV_ANYWHERE, 'localhost'];
 const CORE = ['manifest.json', 'src/background.js', 'src/lib/state.js'];
 
 /**
- * Makes the copy in dir the store build: no dev tools in the files, the manifest, or the worker.
+ * Makes the copy in dir the store build: no dev tools in the files, the manifest, the worker, or Settings.
  * @param {string} dir
  */
 function strip(dir) {
@@ -43,6 +49,10 @@ function strip(dir) {
   const blocks = source.match(DEV_IMPORTS) || [];
   if (blocks.length !== 1) throw new Error(`release-tree: expected one block of devpanel imports in the worker, found ${blocks.length}`);
   fs.writeFileSync(worker, source.replace(DEV_IMPORTS, ''));
+  const settings = path.join(dir, SETTINGS_PAGE);
+  const html = fs.readFileSync(settings, 'utf8');
+  if (!(html.match(DEV_MARKUP) || []).length) throw new Error(`release-tree: found no dev-only markup to take out of ${SETTINGS_PAGE}`);
+  fs.writeFileSync(settings, html.replace(DEV_MARKUP, ''));
 }
 
 /** Every file under dir, as a path from dir with forward slashes. @param {string} dir @returns {string[]} */

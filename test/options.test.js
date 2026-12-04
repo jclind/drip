@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const SRC = path.join(__dirname, '..', 'src');
@@ -10,9 +11,11 @@ const SRC = path.join(__dirname, '..', 'src');
 /**
  * Settings on a small DOM. With no `worker` the page skips its first load and starts from a new state shown as a sample
  * profile, so every message runs the real rules here. With one, the page loads through it as it does in Chrome.
- * @param {{worker?: (msg: any) => Promise<any>}} [o]
+ * `src` is the tree to load, for the store build, whose Settings has no dev tools.
+ * `search` is the page URL's query, like '?sample=heavy'.
+ * @param {{worker?: (msg: any) => Promise<any>, src?: string, search?: string}} [o]
  */
-function page({ worker } = {}) {
+function page({ worker, src = SRC, search = '' } = {}) {
   /** @type {any} */
   let activeElement = null;
   /** @type {Function[]} */
@@ -72,6 +75,9 @@ function page({ worker } = {}) {
     /** @param {El} node */
     replaceWith(node) { this.before(node); this.remove(); }
     /** @param {El} node */
+    after(node) { const at = this.parent.children.indexOf(this); this.parent.children.splice(at + 1, 0, node); node.parent = this.parent; }
+    get nextElementSibling() { const kids = this.parent.children.filter((/** @type {any} */ c) => c instanceof El); return kids[kids.indexOf(this) + 1] || null; }
+    /** @param {El} node */
     before(node) { const at = this.parent.children.indexOf(this); this.parent.children.splice(at, 0, node); node.parent = this.parent; }
     /** @param {string} selector */
     matches(selector) {
@@ -105,7 +111,7 @@ function page({ worker } = {}) {
   }
   const body = new El('body');
   // Keep static nesting too, so panel tests catch misplaced form, data, and save controls.
-  const html = fs.readFileSync(path.join(SRC, 'options/options.html'), 'utf8');
+  const html = fs.readFileSync(path.join(src, 'options/options.html'), 'utf8');
   const stack = [body];
   for (const [token] of html.split('<body')[1].split('</body>')[0].replace(/^[^>]*>/, '').matchAll(/<!--[\s\S]*?-->|<[^>]*>|[^<]+/g)) {
     if (token.startsWith('<!--')) continue;
@@ -119,6 +125,13 @@ function page({ worker } = {}) {
   }
   const document = {
     body,
+    // A script added to the head runs from the page's folder, as Chrome loads it, or fails when the file isn't there.
+    head: { append: (/** @type {any} */ el) => {
+      const file = path.join(src, 'options', el.src);
+      if (!fs.existsSync(file)) return el.onerror();
+      vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
+      el.onload();
+    } },
     createElement: (/** @type {string} */ tag) => new El(tag),
     getElementById: (/** @type {string} */ id) => body.querySelector(`[id="${id}"]`),
     querySelector: (/** @type {string} */ selector) => body.querySelector(selector),
@@ -128,13 +141,15 @@ function page({ worker } = {}) {
     document, Blob, structuredClone, URLSearchParams, URL: { createObjectURL: () => 'blob:export', revokeObjectURL() {} },
     setTimeout() {}, clearTimeout() {}, setInterval() {}, matchMedia: () => ({ matches: true }),
     history: { replaceState: (_state, _title, hash) => { ctx.location.hash = hash; } },
-    location: { search: '', hash: '' }, window: { addEventListener: (event, fn) => body.addEventListener(`window-${event}`, fn) },
+    location: { search, hash: '' }, window: { addEventListener: (event, fn) => body.addEventListener(`window-${event}`, fn) },
     chrome: {
       runtime: { getURL: (/** @type {string} */ p) => p, sendMessage: worker || (() => new Promise(() => {})), onMessage: { addListener: (fn) => body.addEventListener('message', fn) } },
       storage: { onChanged: { addListener: (/** @type {Function} */ fn) => storageListeners.push(fn) } },
     },
   });
-  for (const file of ['lib/state.js', 'pages.js', 'options/options.js']) vm.runInContext(fs.readFileSync(path.join(SRC, file), 'utf8'), ctx);
+  // The page's own script tags, in order, so the dev tools' file loads only where the page asks for it.
+  const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => path.join(src, 'options', m[1]));
+  for (const file of scripts) vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
   vm.runInContext(worker ? `
     Date.now = () => new Date(2026, 10, 6, 12).getTime();
     renderHistory = () => {};
@@ -587,6 +602,67 @@ test('Earlier paginates separately, focuses the first new link, and Show fewer r
   p.run(`delete state.log['2026-10-01']; renderReasons()`);
   assert.equal(p.get('reasons-earlier').hidden, true);
   assert.equal(p.get('reasons-section').hidden, false);
+});
+
+test("the store build's Settings has no Developer mode, asks the worker only for the state, and still loads", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drip-store-settings-'));
+  try {
+    for (const p of ['manifest.json', 'src', 'icons']) fs.cpSync(path.join(SRC, '..', p), path.join(dir, p), { recursive: true });
+    require('../bin/release-tree').strip(dir);
+    /** @type {string[]} */
+    const asked = [];
+    const p = page({ src: path.join(dir, 'src'), worker: async (msg) => { asked.push(msg.type); return { ok: true, state: saved(4, 20) }; } });
+    await settle();
+    assert.deepEqual(asked, ['get']);
+    assert.equal(p.run('state.rev'), 4);
+    assert.equal(p.run('draft.stashMax'), 20);
+    assert.equal(p.run('typeof devTools'), 'undefined');
+    for (const id of ['dev', 'devMode', 'firstDayOff', 'sample', 'sampleNote', 'sampleBack']) assert.equal(p.get(id), null, id);
+    assert.ok(p.get('settings').querySelector('[data-field="stashMax"]'), 'the form drew');
+
+    // The checkout's page asks about developer mode too, and has the section to show for it.
+    asked.length = 0;
+    const dev = page({ worker: async (msg) => { asked.push(msg.type); return msg.type === 'devStatus' ? { ok: true, toggle: true, enabled: true, file: false } : { ok: true, state: saved(4, 20) }; } });
+    await settle();
+    assert.deepEqual(asked.sort(), ['devStatus', 'get']);
+    assert.equal(dev.get('dev').hidden, false);
+    assert.equal(dev.get('devMode').checked, true);
+    assert.equal(dev.get('firstDayOffRow').hidden, false);
+    assert.equal(dev.get('sampleRow').hidden, false);
+    assert.equal(dev.get('sample').children[0].textContent, 'Your data');
+    assert.equal(dev.get('sampleNote').hidden, true);
+    assert.equal(dev.run('sample'), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a sample named in the URL shows only while developer mode is on, and nothing done to it reaches the worker', async () => {
+  /** @type {string[]} */
+  const asked = [];
+  const worker = (/** @type {boolean} */ enabled) => async (/** @type {any} */ msg) => {
+    asked.push(msg.type);
+    return msg.type === 'devStatus' ? { ok: true, toggle: true, enabled, file: false } : { ok: true, state: saved(4, 20) };
+  };
+  const p = page({ worker: worker(true), search: '?sample=heavy' });
+  await settle();
+  assert.equal(p.run('sample.id'), 'heavy');
+  assert.equal(p.get('sampleNote').hidden, false);
+  assert.equal(p.get('sampleName').textContent, p.run('sample.name'));
+  assert.equal(p.get('firstDayOffRow').hidden, true, 'the first-day switch is about the real state');
+  assert.notEqual(p.run('state.rev'), 4, "the page shows the profile's state");
+  assert.deepEqual(p.get('sample').children.filter((/** @type {any} */ o) => 'selected' in o.attrs).map((/** @type {any} */ o) => o.attrs.value), ['heavy']);
+  asked.length = 0;
+  const res = await p.run("send({ type: 'updateSettings', changes: { stashMax: 5 } })");
+  assert.equal(res.ok, true);
+  assert.deepEqual(asked, []);
+
+  const off = page({ worker: worker(false), search: '?sample=heavy' });
+  await settle();
+  assert.equal(off.run('sample'), null);
+  assert.equal(off.run('state.rev'), 4);
+  assert.equal(off.get('sampleNote').hidden, true);
+  assert.equal(off.get('sampleRow').hidden, true);
 });
 
 test('dev/options.html shows the same page as Settings, so the localhost copy never goes stale', () => {

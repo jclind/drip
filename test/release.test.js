@@ -51,10 +51,16 @@ test('the store build has none of the dev tools', () => {
       assert.ok(!read(dir, 'src/lib/state.js').includes(name), `state.js has ${name}`);
     }
     for (const f of files.filter((f) => /\.(js|json|html|css)$/.test(f))) {
-      for (const name of ['onMessageExternal', 'handleDev', 'runDevAction', 'runClock', 'DripDevClock']) {
+      for (const name of ['onMessageExternal', 'handleDev', 'runDevAction', 'runClock', 'DripDevClock', 'devStatus', 'devAction', 'setDevMode',
+        'devpanel', 'DripProfiles', 'devMode', 'dev-only']) {
         assert.ok(!read(dir, f).includes(name), `${f} has ${name}`);
       }
     }
+    // Settings: no Developer mode section, no sample data note, and no tag for the dev tools' script.
+    const settings = read(dir, 'src/options/options.html');
+    assert.deepEqual([...settings.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]), ['../lib/state.js', '../pages.js', 'options.js']);
+    assert.doesNotMatch(settings, /id="(dev|devMode|firstDayOff|sample|sampleNote)"|Developer mode|Sample data/);
+    assert.match(settings, /id="data"[\s\S]*class="feedback"[\s\S]*id="panel-channels"/, 'the parts around the cuts stay');
     const manifest = JSON.parse(read(dir, 'manifest.json'));
     assert.equal(manifest.externally_connectable, undefined);
     assert.doesNotMatch(JSON.stringify(manifest), /devpanel|localhost/);
@@ -136,6 +142,11 @@ test('the unpacked tree keeps the dev tools, so the build has something to take 
   const manifest = JSON.parse(read(ROOT, 'manifest.json'));
   assert.ok(manifest.externally_connectable);
   assert.ok(manifest.content_scripts.some((/** @type {any} */ c) => (c.js || []).includes('src/devpanel/panel.js')));
+  const settings = read(ROOT, 'src/options/options.html');
+  assert.match(settings, /<section id="dev" hidden>/);
+  assert.deepEqual([...settings.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]),
+    ['../lib/state.js', '../pages.js', '../devpanel/settings.js', 'options.js'], 'the dev tools load before options.js, which looks for them once');
+  assert.equal((settings.match(/<!-- dev-only\b/g) || []).length, (settings.match(/<!-- \/dev-only -->/g) || []).length);
 });
 
 test('the checks catch a build that is missing a file, has a script that does not parse, or still has dev code', () => {
@@ -152,12 +163,15 @@ test('the checks catch a build that is missing a file, has a script that does no
     fs.writeFileSync(path.join(dir, 'src/devpanel/panel.js'), '');
     fs.mkdirSync(path.join(dir, 'icons/source'));
     fs.writeFileSync(path.join(dir, 'icons/source/icon-16.svg'), '<svg/>');
+    fs.appendFileSync(path.join(dir, 'src/options/options.js'), "\nchrome.runtime.sendMessage({ type: 'devStatus' });\n");
+    fs.appendFileSync(path.join(dir, 'src/options/options.html'), '<input id="devMode">\n<!-- /dev-only -->\n');
     const problems = release.check(dir).join('\n');
     for (const want of [
       'src/popup/popup.html names popup.js', 'manifest.json names icons/48.png', 'manifest.json names src/content/early.css',
       'src/options/options.html names /src/icons/arrow-up-right.svg', "src/content/fade.js doesn't parse",
       'src/background.js names devpanel/worker.js', 'src/background.js still has runClock', 'src/background.js still has devpanel',
       'src/welcome/welcome.js names src/nope.html', 'src/devpanel is in the build', 'icons/source is in the build',
+      'src/options/options.js still has devStatus', 'src/options/options.html still has devMode', 'src/options/options.html still has dev-only',
     ]) assert.ok(problems.includes(want), `missing: ${want}\n${problems}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -170,6 +184,17 @@ test('the build stops when it cannot find the dev imports to take out', () => {
     const worker = path.join(dir, 'src/background.js');
     fs.writeFileSync(worker, read(dir, 'src/background.js').replace(/^importScripts\('devpanel\/[^']+'\);\n/gm, ''));
     assert.throws(() => release.strip(dir), /expected one block of devpanel imports/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the build stops when Settings has no dev-only markup to take out", () => {
+  const dir = copyTree();
+  try {
+    const settings = path.join(dir, 'src/options/options.html');
+    fs.writeFileSync(settings, read(dir, 'src/options/options.html').replace(/dev-only/g, 'dev only'));
+    assert.throws(() => release.strip(dir), /found no dev-only markup/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -1,6 +1,6 @@
 // @ts-check
 // Sample data for Settings: whole states with regular and edge-case history, to check the form and the History card
-// against. options.js loads this only while developer mode is on and shows a profile in place of the real state,
+// against. settings.js here loads this only while developer mode is on, and options.js shows a profile in place of the real state,
 // without saving it. bin/build-release leaves it out of the store build with the rest of src/devpanel.
 
 (() => {

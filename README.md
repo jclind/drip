@@ -37,7 +37,7 @@ To update the clone, run `cd ~/drip && git pull`, click the reload arrow on drip
 
 ### Release
 
-`bin/build-release` runs `node --test`, then writes `dist/drip-<version>.zip` for the store: `manifest.json`, `src/`, and `icons/`, with the dev panel, the localhost route, and the icon art in `icons/source` left out. It refuses uncommitted changes and a version that already has a tag. `RELEASE-PLAN.md` has the upload steps, and `store/` has the listing text, the privacy policy, and the images.
+`bin/build-release` runs `node --test`, then writes `dist/drip-<version>.zip` for the store: `manifest.json`, `src/`, and `icons/`, with the dev panel, Developer mode's part of Settings, the localhost route, and the icon art in `icons/source` left out. It refuses uncommitted changes and a version that already has a tag. `RELEASE-PLAN.md` has the upload steps, and `store/` has the listing text, the privacy policy, and the images.
 
 ### Screenshots
 

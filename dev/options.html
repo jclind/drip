@@ -49,10 +49,12 @@
         <button type="button" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1">History</button>
       </div>
       <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings">
+        <!-- dev-only: bin/release-tree cuts everything from here to the next /dev-only out of the store build. -->
         <p class="sample-note" id="sampleNote" hidden>
           Sample data: <strong id="sampleName"></strong>. Nothing on this page is saved.
           <button class="link" id="sampleBack" type="button">Show my data</button>
         </p>
+        <!-- /dev-only -->
 
         <p class="first-day" id="firstDay" hidden></p>
         <form id="settings" novalidate></form>
@@ -99,7 +101,7 @@
           <a href="mailto:apps@jesselind.com?subject=drip%3A%20a%20setting%20I%27d%20want">Missing a setting? Tell me what you'd want.<span class="drip-i drip-i-arrow-up-right" aria-hidden="true" style="--drip-icon: url(&quot;/src/icons/arrow-up-right.svg&quot;);"></span></a>
         </p>
 
-        <!-- Shown only in a build that has the dev panel, so never in the store build. -->
+        <!-- dev-only: src/devpanel/settings.js shows this section when the worker has the dev panel. -->
         <section id="dev" hidden>
           <h2 class="caps">Developer mode</h2>
           <label class="dev-row">
@@ -119,6 +121,7 @@
             it's on. Turn it off when you're done.
           </p>
         </section>
+        <!-- /dev-only -->
       </div>
       <div id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" hidden></div>
       <div id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
@@ -146,6 +149,9 @@
     <span class="sr" id="status" role="status"></span>
     <script src="../lib/state.js"></script>
     <script src="../pages.js"></script>
+    <!-- dev-only -->
+    <script src="../devpanel/settings.js"></script>
+    <!-- /dev-only -->
     <script src="options.js"></script>
   </body>
 </html>
