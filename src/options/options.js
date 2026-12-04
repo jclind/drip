@@ -635,7 +635,22 @@ async function cancel(key) {
   // Undo puts back today's value and keeps any other edit in progress.
   const kept = edits();
   delete kept[key];
-  absorb(await send({ type: 'cancelPending', key }));
+  /** @type {any} */
+  let res = null;
+  try {
+    res = await send({ type: 'cancelPending', key });
+  } catch {
+    // The worker didn't answer. Handled below.
+  }
+  // The chip stays, and the bar says why until the next edit, as it does for a save that failed.
+  if (!res) {
+    savedNote = "Couldn't undo. Try again.";
+    renderBar();
+    $('result').textContent = savedNote;
+    $('status').textContent = savedNote;
+    return;
+  }
+  absorb(res);
   savedNote = '';
   draft = { ...Drip.planned(state), ...kept };
   resetCardsKind();
@@ -907,9 +922,22 @@ function channelError(res) {
   }
 }
 
+/**
+ * The worker's reply, or null when it didn't answer, which channelError words like any other failure. Chrome rejects
+ * the message when drip was updated or reloaded under an open Settings tab.
+ * @param {any} msg
+ */
+async function answer(msg) {
+  try {
+    return await send(msg);
+  } catch {
+    return null;
+  }
+}
+
 /** @param {any} msg @param {'allow' | 'block'} list @param {string} [done] */
 async function channelSend(msg, list, done = '') {
-  const res = await send(msg);
+  const res = await answer(msg);
   absorb(res);
   channelsNote[list] = res && res.ok ? done : channelError(res);
   renderChannels();
@@ -926,7 +954,7 @@ async function addChannel(list) {
     renderChannels();
     return;
   }
-  const res = await send({ type: list === 'allow' ? 'allowChannel' : 'blockChannel', channel: { ids: [id], name: '' } });
+  const res = await answer({ type: list === 'allow' ? 'allowChannel' : 'blockChannel', channel: { ids: [id], name: '' } });
   absorb(res);
   if (res && res.ok) {
     // The storage event may have redrawn the list while the worker answered, so clear the field that's there now.
@@ -1251,9 +1279,21 @@ window.addEventListener('beforeunload', (e) => {
   if (state && dirty()) e.preventDefault();
 });
 
+/**
+ * The newest save that arrived before the first reply did. The first reply can be older than it: the worker answered,
+ * another tab saved, and the save's storage event got here first. The first load takes whichever is newer.
+ * @type {any}
+ */
+let early = null;
+
 // Another tab or the day reset changed the state. Keep everything current without wiping an edit in progress.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.drip || !state || sample || Drip.isOlder(changes.drip.newValue, state)) return;
+  if (area !== 'local' || !changes.drip || sample) return;
+  if (!state) {
+    if (changes.drip.newValue) early = Drip.newer(early, changes.drip.newValue);
+    return;
+  }
+  if (Drip.isOlder(changes.drip.newValue, state)) return;
   const before = JSON.stringify([state.settings, state.pending]);
   const kept = edits();
   const today = state.day;
@@ -1295,7 +1335,7 @@ function renderFirstDayOff(dev) {
 
 $('firstDayOff').addEventListener('change', async () => {
   const box = /** @type {HTMLInputElement} */ ($('firstDayOff'));
-  const res = await chrome.runtime.sendMessage({ type: 'devAction', action: box.checked ? 'first-day-off' : 'first-day-on' });
+  const res = await chrome.runtime.sendMessage({ type: 'devAction', action: box.checked ? 'first-day-off' : 'first-day-on' }).catch(() => null);
   if (!res || !res.ok) {
     box.checked = !box.checked;
     return;
@@ -1344,14 +1384,22 @@ $('sampleBack').addEventListener('click', () => showSample(''));
 
 $('devMode').addEventListener('change', async () => {
   const box = /** @type {HTMLInputElement} */ ($('devMode'));
-  const dev = await chrome.runtime.sendMessage({ type: 'setDevMode', on: box.checked });
+  const dev = await chrome.runtime.sendMessage({ type: 'setDevMode', on: box.checked }).catch(() => null);
+  // No answer: the switch goes back to what it showed.
+  if (!dev) {
+    box.checked = !box.checked;
+    return;
+  }
   renderDev(dev);
   if (!(dev && dev.enabled)) $('firstDayOffRow').hidden = true;
   if (sample && !(dev && dev.enabled)) showSample('');
   else renderSamples(dev);
 });
 
-Promise.all([chrome.runtime.sendMessage({ type: 'devStatus' }), chrome.runtime.sendMessage({ type: 'get' })]).then(async ([dev, res]) => {
+/** The worker's first answers. One it doesn't give is null, as one it refuses is. @param {any} msg */
+const first = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
+
+Promise.all([first({ type: 'devStatus' }), first({ type: 'get' })]).then(async ([dev, res]) => {
   renderDev(dev);
   const want = new URLSearchParams(location.search).get('sample');
   // A sample only shows while developer mode is on, so a stale link can't hide the real settings.
@@ -1363,7 +1411,9 @@ Promise.all([chrome.runtime.sendMessage({ type: 'devStatus' }), chrome.runtime.s
     $('sampleNote').hidden = false;
   } else {
     absorb(res);
+    if (early && !Drip.isOlder(early, state)) state = Drip.hydrate(early, Date.now());
   }
+  early = null;
   renderSamples(dev);
   if (!state) return;
   renderFirstDayOff(dev);
