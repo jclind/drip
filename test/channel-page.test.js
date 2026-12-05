@@ -47,10 +47,10 @@ class FakeElement {
 }
 
 /**
- * A channel page for `name` at `/@cooking`, and a worker whose state lists `entry`.
- * @param {{name: string, entry: any, picture?: string}} o
+ * A channel page for `name` at `/@cooking`, or at `at`, and a worker whose state lists `entry`.
+ * @param {{name: string, entry: any, picture?: string, at?: string}} o
  */
-function makePage({ name, entry, picture = AVATAR }) {
+function makePage({ name, entry, picture = AVATAR, at = '/@cooking' }) {
   require('../src/lib/state.js');
   const D = /** @type {any} */ (globalThis).Drip;
   const world = { state: D.initialState(NOW - 3 * 86400000), sent: /** @type {any[]} */ ([]) };
@@ -115,7 +115,7 @@ function makePage({ name, entry, picture = AVATAR }) {
   }
   const context = vm.createContext({
     document,
-    location: { pathname: '/@cooking' },
+    location: { pathname: at },
     Date: class extends Date { static now() { return NOW; } },
     setInterval: (/** @type {Function} */ fn) => { timers.push(fn); return timers.length; },
     Drip: D,
@@ -171,4 +171,23 @@ test('a listed channel whose name, id, or picture is new to the list is told onc
   assert.equal(page.seen().length, 1);
   assert.equal(page.world.state.channels.allow[0].name, 'Cooking');
   assert.equal(page.world.state.channels.allow[0].avatar, AVATAR);
+});
+
+test('an entry that already holds all the ids it keeps is not told of one more every second', async () => {
+  const uc = 'UCHnyfMqiRRG1u-2MsSQLbXA';
+  // Four ids is the most an entry keeps, so the page's handle has nowhere to go.
+  const entry = { ids: [uc, '@old1', '@old2', '@old3'], name: 'Cooking', avatar: AVATAR };
+  const page = makePage({ name: 'Cooking', entry, at: `/channel/${uc}` });
+  await page.seconds(10);
+  assert.ok(page.button(), 'the Allow button is up');
+  assert.deepEqual(page.seen(), []);
+  assert.deepEqual(page.world.state.channels.allow[0].ids, [uc, '@old1', '@old2', '@old3']);
+});
+
+test('a full entry still learns a new name, once', async () => {
+  const uc = 'UCHnyfMqiRRG1u-2MsSQLbXA';
+  const page = makePage({ name: 'Cooking', entry: { ids: [uc, '@old1', '@old2', '@old3'], name: 'Old name', avatar: AVATAR }, at: `/channel/${uc}` });
+  await page.seconds(10);
+  assert.equal(page.seen().length, 1);
+  assert.equal(page.world.state.channels.allow[0].name, 'Cooking');
 });
