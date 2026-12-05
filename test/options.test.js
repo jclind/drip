@@ -7,9 +7,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 const SRC = path.join(__dirname, '..', 'src');
 
-function page() {
+/**
+ * Settings on a small DOM. With no `worker` the page skips its first load and starts from a new state shown as a sample
+ * profile, so every message runs the real rules here. With one, the page loads through it as it does in Chrome.
+ * @param {{worker?: (msg: any) => Promise<any>}} [o]
+ */
+function page({ worker } = {}) {
   /** @type {any} */
   let activeElement = null;
+  /** @type {Function[]} */
+  const storageListeners = [];
   class El {
     /** @param {string} tag */
     constructor(tag) {
@@ -118,17 +125,20 @@ function page() {
     get activeElement() { return activeElement; },
   };
   const ctx = vm.createContext({
-    document, Blob, structuredClone, URL: { createObjectURL: () => 'blob:export', revokeObjectURL() {} },
+    document, Blob, structuredClone, URLSearchParams, URL: { createObjectURL: () => 'blob:export', revokeObjectURL() {} },
     setTimeout() {}, clearTimeout() {}, setInterval() {}, matchMedia: () => ({ matches: true }),
     history: { replaceState: (_state, _title, hash) => { ctx.location.hash = hash; } },
     location: { search: '', hash: '' }, window: { addEventListener: (event, fn) => body.addEventListener(`window-${event}`, fn) },
     chrome: {
-      runtime: { getURL: (/** @type {string} */ p) => p, sendMessage: () => new Promise(() => {}), onMessage: { addListener: (fn) => body.addEventListener('message', fn) } },
-      storage: { onChanged: { addListener() {} } },
+      runtime: { getURL: (/** @type {string} */ p) => p, sendMessage: worker || (() => new Promise(() => {})), onMessage: { addListener: (fn) => body.addEventListener('message', fn) } },
+      storage: { onChanged: { addListener: (/** @type {Function} */ fn) => storageListeners.push(fn) } },
     },
   });
   for (const file of ['lib/state.js', 'pages.js', 'options/options.js']) vm.runInContext(fs.readFileSync(path.join(SRC, file), 'utf8'), ctx);
-  vm.runInContext(`
+  vm.runInContext(worker ? `
+    Date.now = () => new Date(2026, 10, 6, 12).getTime();
+    renderHistory = () => {};
+  ` : `
     Date.now = () => new Date(2026, 10, 6, 12).getTime();
     state = Drip.initialState(Date.now());
     state.installedAt -= 3 * 86400e3;
@@ -145,7 +155,22 @@ function page() {
     ctx.fileData = data;
     await run(`$('importFile').files = [{ name: 'drip-test.json', size: 100, text: async () => JSON.stringify(fileData) }]; importFile()`);
   };
-  return { run, get, document, importData };
+  /** A save reaching the page, as chrome.storage.onChanged tells it. @param {any} newValue */
+  const stored = (newValue) => { for (const fn of storageListeners) fn({ drip: { newValue } }, 'local'); };
+  return { run, get, document, importData, stored };
+}
+
+/** Lets every promise already resolved run its handlers. */
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
+
+/** A saved state at revision `rev`, as the worker stores it. @param {number} rev @param {number} stashMax */
+function saved(rev, stashMax) {
+  require('../src/lib/state.js');
+  const D = /** @type {any} */ (globalThis).Drip;
+  const state = D.initialState(new Date(2026, 10, 3, 12).getTime());
+  state.rev = rev;
+  state.settings.stashMax = stashMax;
+  return state;
 }
 
 test('part summaries disappear on and off, while Search and Channels keep their text', () => {
@@ -571,4 +596,75 @@ test('dev/options.html shows the same page as Settings, so the localhost copy ne
   };
   assert.equal(body(path.join(__dirname, '..', 'dev', 'options.html')), body(path.join(SRC, 'options', 'options.html')),
     'copy the <body> of src/options/options.html into dev/options.html');
+});
+
+test('a save that lands before the first reply is kept, and the older reply does not replace it', async () => {
+  /** @type {Function} */
+  let reply = () => {};
+  const p = page({ worker: (msg) => (msg.type === 'get' ? new Promise((resolve) => { reply = resolve; }) : Promise.resolve({ ok: false })) });
+  // The worker answered at revision 5, another tab saved revision 6, and the save's storage event got here first.
+  p.stored(saved(6, 20));
+  reply({ ok: true, state: saved(5, 10) });
+  await settle();
+  assert.equal(p.run('state.rev'), 6);
+  assert.equal(p.run('state.settings.stashMax'), 20);
+  assert.equal(p.run('draft.stashMax'), 20, 'the form opens on the newer settings');
+  // Later saves still arrive, and an older one is still skipped.
+  p.stored(saved(7, 30));
+  assert.equal(p.run('state.settings.stashMax'), 30);
+  p.stored(saved(4, 10));
+  assert.equal(p.run('state.rev'), 7);
+});
+
+test('a first reply newer than the save before it wins', async () => {
+  /** @type {Function} */
+  let reply = () => {};
+  const p = page({ worker: (msg) => (msg.type === 'get' ? new Promise((resolve) => { reply = resolve; }) : Promise.resolve({ ok: false })) });
+  p.stored(saved(5, 10));
+  reply({ ok: true, state: saved(6, 20) });
+  await settle();
+  assert.equal(p.run('state.rev'), 6);
+  assert.equal(p.run('draft.stashMax'), 20);
+});
+
+test('a worker that never answers leaves no rejection unhandled, on load or on a button', async () => {
+  /** @type {unknown[]} */
+  const unhandled = [];
+  const note = (/** @type {unknown} */ err) => unhandled.push(err);
+  process.on('unhandledRejection', note);
+  try {
+    // Chrome rejects a message when drip was updated or reloaded under an open Settings tab.
+    const gone = () => Promise.reject(new Error('Extension context invalidated.'));
+    const loading = page({ worker: gone });
+    await settle();
+    assert.equal(loading.run('state'), null, 'the page waits, as it does for an empty reply');
+
+    const p = page();
+    p.run(`state.pending = { effectiveDay: Drip.addDays(state.day, 1), changes: { stashMax: 20 } }; draft = Drip.planned(state); renderForm();
+      send = () => Promise.reject(new Error('Extension context invalidated.'))`);
+    await p.run("cancel('stashMax')");
+    assert.equal(p.get('status').textContent, "Couldn't undo. Try again.");
+    assert.equal(p.get('result').textContent, "Couldn't undo. Try again.");
+    assert.equal(p.get('savebar').hidden, false);
+    assert.equal(p.run('state.pending.changes.stashMax'), 20, 'the waiting change stays');
+
+    p.document.querySelector('[data-k="block-input"]').value = '@example';
+    await p.run("addChannel('block')");
+    assert.equal(p.run('channelsNote.block'), 'Something went wrong. Refresh and try again.');
+    assert.equal(p.document.querySelector('[data-k="block-input"]').value, '@example', 'the handle typed stays in the field');
+    p.run("channelsNote.block = ''");
+    assert.equal(await p.run("channelSend({ type: 'blockChannel', channel: { ids: ['@example'], name: '' } }, 'block')"), null);
+    assert.equal(p.run('channelsNote.block'), 'Something went wrong. Refresh and try again.');
+
+    for (const id of ['firstDayOff', 'devMode']) {
+      p.run('chrome.runtime.sendMessage = () => Promise.reject(new Error("Extension context invalidated."))');
+      p.get(id).checked = true;
+      await p.get(id).fire('change');
+      assert.equal(p.get(id).checked, false, `${id} goes back`);
+    }
+    await settle();
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', note);
+  }
 });
