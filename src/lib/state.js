@@ -1780,6 +1780,12 @@
     return { ok: true };
   }
 
+  /** Every list a sighting can fill in: both lists, and the changes that wait for the reset. @param {State} state */
+  function channelLists(state) {
+    const p = state.channelsPending;
+    return [state.channels.allow, state.channels.block, ...(p ? [p.allow, p.unblock] : [])];
+  }
+
   /**
    * A page saw a channel with its ids and name: fill them into any list entry it matches, so a block added by handle
    * learns the name a home card shows. Returns whether anything changed.
@@ -1789,13 +1795,25 @@
     const channel = cleanChannel(raw);
     if (!channel || !channel.ids.length) return { ok: true, changed: false };
     let changed = false;
-    const p = state.channelsPending;
-    for (const list of [state.channels.allow, state.channels.block, ...(p ? [p.allow, p.unblock] : [])]) {
+    for (const list of channelLists(state)) {
       for (const entry of list) {
         if (sameChannel(entry, channel) && mergeChannel(entry, channel)) changed = true;
       }
     }
     return { ok: true, changed };
+  }
+
+  /**
+   * Whether seenChannel would change anything, without changing it. The channel page asks this before it sends a
+   * sighting, so it sends only what the worker will keep. Its own test once called an entry stale for lacking an id
+   * the entry had no room for, and sent the sighting every second (release review, 2026-11-10).
+   * @param {State} state @param {unknown} raw
+   */
+  function seenChannelIsNews(state, raw) {
+    const channel = cleanChannel(raw);
+    if (!channel || !channel.ids.length || !state.channels) return false;
+    return channelLists(state).some((list) => list.some((entry) =>
+      sameChannel(entry, channel) && mergeChannel({ ...entry, ids: [...entry.ids] }, channel)));
   }
 
   /**
@@ -1908,7 +1926,7 @@
     watchedSummary, weekView, cardsLine, redirectTarget, upNextIsPick, earlyLocked, toolbarGlass, toolbarPlaying,
     exportData, importData, resetData, REASON_MAX,
     ALLOW_MAX, channelId, cleanChannel, sameChannel, allowChannel, removeAllowed, blockChannel, unblockChannel,
-    cancelChannelPending, applyChannelsPending, seenChannel, channelFromPage, allowedVideo, isFree, freeToStart, plannedChannels, allowCount,
+    cancelChannelPending, applyChannelsPending, seenChannel, seenChannelIsNews, channelFromPage, allowedVideo, isFree, freeToStart, plannedChannels, allowCount,
     isAllowedOrWaiting,
   };
 })();
