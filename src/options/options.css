@@ -1,5 +1,11 @@
 /* Settings (DESIGN.md, "Settings", and drip-page-demos/settings.png). */
 
+/* Channels can be shorter than the window while Settings and History scroll. Keeping the scrollbar's room on every tab
+   stops the column moving half a scrollbar sideways on a switch. */
+html {
+  scrollbar-gutter: stable;
+}
+
 .settings main {
   max-width: 532px;
   margin: 0 auto;
@@ -1332,6 +1338,11 @@ button.data-info[aria-expanded="true"] {
 .channel-count {
   margin-left: 4px;
   font-weight: 400;
+}
+
+/* The count is quieter than its label. On the tab not picked the label is muted already, and a second step down left
+   the count at 3:1 on its background. */
+.channel-tabs button[aria-selected="true"] .channel-count {
   opacity: 0.7;
 }
 
