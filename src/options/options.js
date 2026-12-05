@@ -146,8 +146,8 @@ let selectedDay = '';
 let historyShown = '';
 
 /**
- * The sample profile shown in place of the real state (src/devpanel/profiles.js), or null. While one is up, Save and
- * Undo run the real rules on it here, and nothing reaches the worker.
+ * The sample profile shown in place of the real state, or null. Only developer mode's part of this page picks one
+ * (devTools, below). While one is up, Save and Undo run the real rules on it here, and nothing reaches the worker.
  * @type {{id: string, name: string, build: (now: number) => any} | null}
  */
 let sample = null;
@@ -1310,113 +1310,38 @@ chrome.storage.onChanged.addListener((changes, area) => {
   renderChannels();
 });
 
-// Developer mode: the dev panel's toggle. The worker says whether this build has the panel at all.
-/** @param {any} dev */
-function renderDev(dev) {
-  if (!dev || !dev.ok || !dev.toggle) return;
-  const box = /** @type {HTMLInputElement} */ ($('devMode'));
-  box.checked = dev.enabled;
-  box.disabled = dev.file;
-  if (dev.file) $('devHint').textContent = 'On because this checkout has dev/ENABLED. Delete that file to turn it off.';
-  $('dev').hidden = false;
-  renderFirstDayOff(dev);
-}
-
 /**
- * Developer mode's switch for Q6's first day: on, raising a limit waits for the reset even in the 24 hours after
- * install, so that path can be tried on a new install (Jesse, 2026-11-03). It's in drip's state, so every rule sees it.
- * @param {any} dev
+ * Developer mode's part of this page: its switches and the sample data picker. The store build has neither the file
+ * that sets this nor the markup it draws, so there it's undefined and the page never asks the worker about dev tools.
+ * @type {{ start: (to: { state: () => any, took: (res: any) => void }) => Promise<typeof sample>, loaded: () => void } | undefined}
  */
-function renderFirstDayOff(dev) {
-  const on = !!(dev && dev.ok && dev.enabled) && !sample;
-  $('firstDayOffRow').hidden = !on;
-  if (on && state) /** @type {HTMLInputElement} */ ($('firstDayOff')).checked = state.firstDayOff === true;
-}
+const devTools = /** @type {any} */ (globalThis).DripDevSettings;
 
-$('firstDayOff').addEventListener('change', async () => {
-  const box = /** @type {HTMLInputElement} */ ($('firstDayOff'));
-  const res = await chrome.runtime.sendMessage({ type: 'devAction', action: box.checked ? 'first-day-off' : 'first-day-on' }).catch(() => null);
-  if (!res || !res.ok) {
-    box.checked = !box.checked;
-    return;
-  }
-  absorb(res);
-  renderFirstDay();
-  renderChannels(true);
-});
+/** What developer mode needs from this page: the state, and what to do with an answer that changed it. */
+const forDevTools = {
+  state: () => state,
+  took: (/** @type {any} */ res) => {
+    absorb(res);
+    renderFirstDay();
+    renderChannels(true);
+  },
+};
 
-/**
- * The sample profiles, loaded only when asked for, since the store build doesn't have the file.
- * @returns {Promise<any>}
- */
-function loadProfiles() {
-  const loaded = /** @type {any} */ (globalThis).DripProfiles;
-  if (loaded) return Promise.resolve(loaded);
-  return new Promise((resolve) => {
-    const script = document.createElement('script');
-    script.src = '../devpanel/profiles.js';
-    script.onload = () => resolve(/** @type {any} */ (globalThis).DripProfiles || null);
-    script.onerror = () => resolve(null);
-    document.head.append(script);
-  });
-}
-
-/** Goes to a sample profile, or back to the real data with ''. The choice lives in the URL, so a reload keeps it. */
-function showSample(/** @type {string} */ id) {
-  location.search = id ? `?sample=${encodeURIComponent(id)}` : '';
-}
-
-/** The sample data picker under Developer mode, while developer mode is on. @param {any} dev */
-async function renderSamples(dev) {
-  const on = !!(dev && dev.ok && dev.enabled);
-  const profiles = on ? await loadProfiles() : null;
-  $('sampleRow').hidden = !profiles;
-  if (!profiles) return;
-  const { h } = DripPage;
-  const select = /** @type {HTMLSelectElement} */ ($('sample'));
-  if (!select.nextElementSibling) select.after(DripPage.icon('chevron-down'));
-  select.replaceChildren(h('option', { value: '' }, 'Your data'),
-    ...profiles.list.map((/** @type {any} */ p) => h('option', { value: p.id, selected: !!sample && sample.id === p.id }, p.name)));
-}
-
-$('sample').addEventListener('change', () => showSample(/** @type {HTMLSelectElement} */ ($('sample')).value));
-$('sampleBack').addEventListener('click', () => showSample(''));
-
-$('devMode').addEventListener('change', async () => {
-  const box = /** @type {HTMLInputElement} */ ($('devMode'));
-  const dev = await chrome.runtime.sendMessage({ type: 'setDevMode', on: box.checked }).catch(() => null);
-  // No answer: the switch goes back to what it showed.
-  if (!dev) {
-    box.checked = !box.checked;
-    return;
-  }
-  renderDev(dev);
-  if (!(dev && dev.enabled)) $('firstDayOffRow').hidden = true;
-  if (sample && !(dev && dev.enabled)) showSample('');
-  else renderSamples(dev);
-});
-
-/** The worker's first answers. One it doesn't give is null, as one it refuses is. @param {any} msg */
-const first = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
-
-Promise.all([first({ type: 'devStatus' }), first({ type: 'get' })]).then(async ([dev, res]) => {
-  renderDev(dev);
-  const want = new URLSearchParams(location.search).get('sample');
-  // A sample only shows while developer mode is on, so a stale link can't hide the real settings.
-  const profiles = want && dev && dev.ok && dev.enabled ? await loadProfiles() : null;
-  sample = profiles ? profiles.find(want) : null;
+// The worker's first answer. One it doesn't give is null, as one it refuses is.
+Promise.all([
+  devTools ? devTools.start(forDevTools).catch(() => null) : null,
+  chrome.runtime.sendMessage({ type: 'get' }).catch(() => null),
+]).then(([picked, res]) => {
+  sample = picked;
   if (sample) {
     state = Drip.hydrate(sample.build(Date.now()), Date.now());
-    $('sampleName').textContent = sample.name;
-    $('sampleNote').hidden = false;
   } else {
     absorb(res);
     if (early && !Drip.isOlder(early, state)) state = Drip.hydrate(early, Date.now());
   }
   early = null;
-  renderSamples(dev);
   if (!state) return;
-  renderFirstDayOff(dev);
+  if (devTools) devTools.loaded();
   draft = Drip.planned(state);
   resetCardsKind();
   renderForm();

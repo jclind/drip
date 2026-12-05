@@ -566,7 +566,7 @@ test("the store build's worker has no dev tools: their messages are unknown, and
     w.store.dripDev = true;
     assert.equal(w.externalListeners(), 0, 'no onMessageExternal listener');
     assert.equal(w.Drip.devAction, undefined);
-    // Settings asks for devStatus, and an answer without ok keeps its Developer mode section hidden.
+    // The store build's Settings never sends these (test/options.test.js). Anything that did would get no for an answer.
     for (const msg of [{ type: 'devStatus' }, { type: 'setDevMode', on: true }, { type: 'devAction', action: 'minutes+5' }]) {
       const res = await w.send(msg, PAGE);
       assert.equal(res.ok, false, msg.type);
