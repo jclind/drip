@@ -274,10 +274,10 @@
       ],
       night: () => [
         h('h2', { class: 'ask' }, ASK.night),
-        h('p', { class: 'sub' }, "You can't add time until the night ends."),
+        h('p', { class: 'sub' }, 'Videos stop during those hours.'),
         h('div', { class: 'answers' },
           row('night', 'no', ['No'], '', strip(false)),
-          row('night', 'yes', [`Yes, from ${hour(answers.from)} to ${hour(answers.to)}`], 'You can set the hours next.', strip(true))),
+          row('night', 'yes', [`Yes, from ${hour(answers.from)} to ${hour(answers.to)}`], 'Any hours work, a workday too. You pick them next.', strip(true))),
       ],
     };
 
@@ -297,7 +297,7 @@
         h('ul', { class: 'rows' },
           line('Home', 'home', HOME[answers.home].label),
           line('A day', 'day', DAY[answers.day]),
-          b.limited && line('Night', 'night', ...(b.night
+          b.limited && line('Dry hours', 'night', ...(b.night
             ? [pair('Stops from', time('from', render)), pair('to', time('to', render))]
             : ['No stop']))),
         h('p', { class: 'note' }, NOTE),
