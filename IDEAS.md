@@ -29,6 +29,7 @@ Things that came up while designing drip and didn't make v1. Nothing here is pro
 
 - Background audio at half rate when the tab isn't visible.
 - A "listening" mark that stops a video from draining minutes. It would still take a reveal or a backlog slot to get to it.
+- A second Dry hours range, so one person can have night and work hours both. Today there is one range, 11pm to 6am by default, and someone who moves it to 9am to 5pm loses the night (Jesse, 2026-12-05, while wording the welcome questions: "I'm sure some people would want it blocked during work hours"). Q32's rules would cover each range: the video pauses at the start, whole drops go back, and loosening one waits for the reset.
 
 ## Lighter modes
 
