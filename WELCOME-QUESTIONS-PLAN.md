@@ -83,6 +83,7 @@ With a limit the page also sends `minutesPerToken: 15`, so "1 hour" is an hour w
 - **A. Customize leaves the welcome page.** Yes. Q29 gave the picked mode a Customize link with switches for the search cap, cards, watch time, the stash, the bell, and Shorts. All six are in Settings only.
 - **B. The name "Quiet with a daily limit".** Keep it. Settings and the popup still say Custom for that mix.
 - **C. Store screenshot 3.** Make a new one for the 1.1 upload, from the questions, in place of the mode choice.
+  - Correction found during the build, 2026-12-06: the question rested on `store/ART-PLAN.md`, which plans the older v2 set. The set in use since 2026-11-23 is `store/images-v5/` (`store/LISTING.md`). Its mode picture, screenshot 4, is taken from Settings' mode picker (`store/art/pieces.js`), which this build doesn't change, and no v5 image shows the welcome page's mode list. Screenshot 3, the lock, comes from the tour's step 4, which still draws. So no store image needs replacing for 1.1, and none was made.
 
 ## Steps
 
@@ -90,7 +91,7 @@ Three pull requests, in order. Each one's tests pass before the next starts.
 
 1. **Docs.** Rebase `design/welcome-questions` onto `main`. It carries this plan, the mockups, and the idea. Rewrite Q29's row in `DESIGN.md` for the decision: questions in place of the list, nothing picked ahead, Recommended on 1 hour, and no Customize. Before the first push, grep the branch for emails, the tailnet name and address, and home paths, since the repo is public.
 2. **Rules.** `welcomeChanges` and `welcomeAnswers` in `src/lib/state.js`, exported on `Drip`, with tests. No page changes, so nothing a user sees moves.
-3. **The page.** `welcome.html` swaps `#choose` for a questions screen and a result screen. `welcome.js` loses `OPTS`, `cardsHow`, `drawLadder`, `pickMode`, `switchPart`, and `applyParts`, and gains the flow from the mockup's `a.html` and `flow.js`, drawn with `pages.css` tokens and the existing `.mini` pictures. `welcome.css` loses the ladder and switch rules. Also in this PR: the tests below, new screens in `bin/capture-screens`, a `ui-check.json` for the welcome screens, the "as built" notes in `DESIGN.md`, `README.md` line 10, `store/LISTING.md` line 42, the manual checks in `test/BROWSER.md`, the idea's removal from `IDEAS.md`, and a new store screenshot 3 with its row in `store/ART-PLAN.md`.
+3. **The page.** `welcome.html` swaps `#choose` for a questions screen and a result screen. `welcome.js` loses `OPTS`, `cardsHow`, `drawLadder`, `pickMode`, `switchPart`, and `applyParts`, and gains the flow from the mockup's `a.html` and `flow.js`, drawn with `pages.css` tokens and the existing `.mini` pictures. `welcome.css` loses the ladder and switch rules. Also in this PR: the tests below, new screens in `bin/capture-screens`, a `ui-check.json` for the welcome screens, the "as built" notes in `DESIGN.md`, `README.md` line 10, `store/LISTING.md` line 42, the manual checks in `test/BROWSER.md`, and the idea's removal from `IDEAS.md`. No store image changes (see answer C).
 
 The version bump to 1.1.0 and the store upload are separate and Jesse's to start.
 

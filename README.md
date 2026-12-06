@@ -7,7 +7,7 @@
 
 A Chrome extension that takes away YouTube's home page grid. You get a daily allowance of cards and drops. A card reveals one recommended video. A drop buys 15 minutes of watching. Videos you save go in the Stash, which you can open for free.
 
-It comes in three modes, Quiet, Curated, and Full drip, picked on the welcome page and changed in Settings. The daily limits on cards and drops, and the clock, belong to Full drip. Curated reveals cards without a count, and Quiet is a search box with no cards.
+It comes in three modes, Quiet, Curated, and Full drip, set by three questions on the welcome page and changed in Settings. The daily limits on cards and drops, and the clock, belong to Full drip. Curated reveals cards without a count, and Quiet is a search box with no cards.
 
 drip 1.0.0 is on the [Chrome Web Store](https://chromewebstore.google.com/detail/drip-youtube-without-the/kfmmpkmfaoppoibioohgkfgfljfahdfj). `DESIGN.md` has the decisions and `IDEAS.md` has ideas that aren't built.
 
