@@ -1,10 +1,10 @@
 # Welcome questions: build plan
 
-Three questions replace the mode choice on the welcome page, for drip 1.1. Written 2026-12-05 against `main` at `0d9347c`. 643 tests pass there (`node --test`, Node v26.3.0). Draft for Jesse to approve. Nothing here is built.
+Three questions replace the mode choice on the welcome page, for drip 1.1. Written 2026-12-05 against `main` at `0d9347c`. 643 tests pass there (`node --test`, Node v26.3.0). Jesse approved it on 2026-12-05 and answered its three questions, below.
 
 The design is mockup A, `designs/welcome-questions/a.html` with `flow.js` and `shared.css`, on the branch `design/welcome-questions` at `83ca396`. That branch left `main` at `b3618ca` (2026-11-20) and has never been pushed.
 
-Each claim below says where it was read. Calls that are Claude's are numbered C1 to C12 and are open to Jesse's review. Three questions at the end need his answer before the build starts.
+Each claim below says where it was read. Calls that are Claude's are numbered C1 to C12. Jesse approved them with the plan.
 
 ## What's settled
 
@@ -73,24 +73,24 @@ With a limit the page also sends `minutesPerToken: 15`, so "1 hour" is an hour w
 - **C6. The tour's drops follow the day answer.** Its first callout says "You get 4 drops a day, 15 minutes each." (`src/welcome/coach.js` line 108), which would be wrong after "30 minutes" or "2 hours". The tour's own state takes 2, 4, or 8 drops from the answer and every other number from the defaults. This bends the 2026-10-12 rule: the number comes from this page's answer, and a saved amount that isn't one of the three still shows the default 4. The tour's state never has Dry hours on, or a tour opened at midnight would lock.
 - **C7. Each hour picker leaves out the other's hour.** The same start and end means no dry hours in state, and the row would say "Stops from 11pm to 11pm" while nothing stops. The pickers are Settings' `select.picker`. Hours on this page read "11pm", as approved. Settings and the lock write "11:00pm" (`hourLabel`, `src/pages.js` line 41), so the page gets a short label of its own.
 - **C8. Going back to "No limit" saves Dry hours off.** The page remembers the night answer, so picking a limit again shows it as answered.
-- **C9. The fourth result keeps the mockup's name on this page only.** "That's Quiet with a daily limit.", the button "See how it works", and the tour title "How your mix works", which exists today. `modeOf` still returns null for it. Naming a fourth mode in Settings is not in this build. Question B asks about the name.
+- **C9. The fourth result keeps the mockup's name on this page only.** "That's Quiet with a daily limit.", the button "See how it works", and the tour title "How your mix works", which exists today. `modeOf` still returns null for it. Naming a fourth mode in Settings is not in this build.
 - **C10. The questions and the result have no tagline and no footer, as mocked.** The tour keeps its bar and its footer, with "Refresh any YouTube tabs that were open before you installed drip." under Open YouTube.
 - **C11. The tour gets no Dry hours step.** The answer says the hours, and the lock says "Dry until 6:00am." when it happens.
 - **C12. A Yes answered inside the range takes effect at once.** Someone who installs at 11:30pm and keeps 11pm to 6am finds YouTube dry until 6am. The first day applies every change at once (Q6), and that is what they chose.
 
-## Questions for Jesse
+## Jesse's answers, 2026-12-05
 
-- **A. Customize leaves the welcome page.** Q29 gives the picked mode a Customize link with switches for the search cap, cards, watch time, the stash, the bell, and Shorts. Mockup A has none, and all six stay in Settings. OK to drop it from the welcome page?
-- **B. The name "Quiet with a daily limit".** It is Claude's wording from the mockups. Keep it, or give another.
-- **C. Store screenshot 3 shows the mode choice.** After 1.1 no install sees that screen. Either a new image 3 is made for the 1.1 upload, from a question or the result, or the listing keeps the old image for now. The text in `store/LISTING.md` and `README.md` gets fixed in the build either way.
+- **A. Customize leaves the welcome page.** Yes. Q29 gave the picked mode a Customize link with switches for the search cap, cards, watch time, the stash, the bell, and Shorts. All six are in Settings only.
+- **B. The name "Quiet with a daily limit".** Keep it. Settings and the popup still say Custom for that mix.
+- **C. Store screenshot 3.** Make a new one for the 1.1 upload, from the questions, in place of the mode choice.
 
 ## Steps
 
 Three pull requests, in order. Each one's tests pass before the next starts.
 
-1. **Docs.** Rebase `design/welcome-questions` onto `main`. It carries this plan, the mockups, and the idea. Rewrite Q29's row in `DESIGN.md` for the decision: questions in place of the list, nothing picked ahead, Recommended on 1 hour, and Customize per question A. Before the first push, grep the branch for emails, the tailnet name and address, and home paths, since the repo is public.
+1. **Docs.** Rebase `design/welcome-questions` onto `main`. It carries this plan, the mockups, and the idea. Rewrite Q29's row in `DESIGN.md` for the decision: questions in place of the list, nothing picked ahead, Recommended on 1 hour, and no Customize. Before the first push, grep the branch for emails, the tailnet name and address, and home paths, since the repo is public.
 2. **Rules.** `welcomeChanges` and `welcomeAnswers` in `src/lib/state.js`, exported on `Drip`, with tests. No page changes, so nothing a user sees moves.
-3. **The page.** `welcome.html` swaps `#choose` for a questions screen and a result screen. `welcome.js` loses `OPTS`, `cardsHow`, `drawLadder`, `pickMode`, `switchPart`, and `applyParts`, and gains the flow from the mockup's `a.html` and `flow.js`, drawn with `pages.css` tokens and the existing `.mini` pictures. `welcome.css` loses the ladder and switch rules. Also in this PR: the tests below, new screens in `bin/capture-screens`, a `ui-check.json` for the welcome screens, the "as built" notes in `DESIGN.md`, `README.md` line 10, `store/LISTING.md` line 42, the manual checks in `test/BROWSER.md`, and the idea's removal from `IDEAS.md`.
+3. **The page.** `welcome.html` swaps `#choose` for a questions screen and a result screen. `welcome.js` loses `OPTS`, `cardsHow`, `drawLadder`, `pickMode`, `switchPart`, and `applyParts`, and gains the flow from the mockup's `a.html` and `flow.js`, drawn with `pages.css` tokens and the existing `.mini` pictures. `welcome.css` loses the ladder and switch rules. Also in this PR: the tests below, new screens in `bin/capture-screens`, a `ui-check.json` for the welcome screens, the "as built" notes in `DESIGN.md`, `README.md` line 10, `store/LISTING.md` line 42, the manual checks in `test/BROWSER.md`, the idea's removal from `IDEAS.md`, and a new store screenshot 3 with its row in `store/ART-PLAN.md`.
 
 The version bump to 1.1.0 and the store upload are separate and Jesse's to start.
 
