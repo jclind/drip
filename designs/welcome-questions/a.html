@@ -179,6 +179,14 @@
     font-weight: 500;
   }
 
+  /* "to" stays with its hour picker when the Night row wraps, at 390px. */
+  .row-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
   .done .note {
     margin: 20px 0 28px;
   }
@@ -275,6 +283,8 @@
 
     function done() {
       const b = built();
+      /** A word and its hour picker, which wrap to the next line together. @param {string} word @param {Node} picker */
+      const pair = (word, picker) => h('span', { class: 'row-pair' }, word, picker);
       /** @param {string} label @param {string} key @param {(Node | string)[]} val */
       const line = (label, key, ...val) => h('li', { class: 'row' },
         h('span', { class: 'muted' }, label),
@@ -288,7 +298,7 @@
           line('Home', 'home', HOME[answers.home].label),
           line('A day', 'day', DAY[answers.day]),
           b.limited && line('Night', 'night', ...(b.night
-            ? ['Stops from', time('from', render), 'to', time('to', render)]
+            ? [pair('Stops from', time('from', render)), pair('to', time('to', render))]
             : ['No stop']))),
         h('p', { class: 'note' }, NOTE),
         h('button', { class: 'btn primary', type: 'button' }, b.go),
