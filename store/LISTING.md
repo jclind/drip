@@ -39,7 +39,7 @@ One host permission (www.youtube.com, above), no remote code. For the store's da
 
 ## What drip changes on YouTube
 
-Installing drip opens a welcome page with a mode picker and a tour.
+Installing drip opens a welcome page that asks three questions, then gives a tour. Since 1.1; 1.0 opened on a mode picker.
 
 - Home, Subscriptions, Explore, bare Shorts feeds, and hashtag feeds lead to drip's home page. Quiet shows a search box. Curated reveals one recommendation at a time for free. Full drip adds daily allowances for recommendations and watch time. You can customize these parts in Settings.
 - Watch-page recommendations, end screens, and in-video recommendation cards are hidden. Autoplay is turned off, and each new video opens in theater mode. Playlists and mixes can keep playing.

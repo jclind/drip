@@ -27,20 +27,12 @@ Things that came up while designing drip and didn't make v1. Nothing here is pro
 
 - The popup could call a search box with a daily limit "Quiet with a daily limit", the name the welcome questions give it, where today it says "Custom" (Claude, 2026-12-05). Someone who picks that mix reads one name on the welcome page and another in the popup. Settings' mode picker would still show none of its three as picked.
 
-- Questions in place of the mode choice (Jesse, 2026-11-21, after a video on onboarding that asks instead of explains). He thinks new users "might just click through the recommended without even caring or wanting to read a bunch of things." The welcome page's first screen would ask three things, then name the mode the answers built, then run the tour for the parts that are on. For 1.1 at the earliest. It replaces Q29's choice page (design J, Full drip picked to start), so Jesse decides, and a new welcome page goes through store review again. Mockups are on the `design/welcome-questions` branch in `designs/welcome-questions/`.
-  - The questions. "What should replace the home feed?" has two answers, a search box or one recommendation at a time. "How much YouTube a day feels right?" has four: no limit, 30 minutes, 1 hour, 2 hours, which are 0, 2, 4, and 8 drops at 15 minutes each. "Should YouTube stop at night?" is no or yes, and yes turns Dry hours on.
-  - The rule is to ask for decisions and fill in details. No answer is picked ahead of time, so nobody clicks through without choosing. Details arrive filled in and can be edited: Dry hours start as 11pm to 6am, and cards a day, Stash, and the search cap keep their defaults and stay in Settings. One answer per question may carry a quiet "Recommended" tag, and a "Use the recommended setup" link fills the questions not yet answered with today's default (recommendations, 1 hour, no stop at night).
-  - What the answers build. A search box and no limit is Quiet. Recommendations and no limit is Curated. Recommendations and a limit is Full drip. A search box and a limit is a mix with no name today (cards off, watch time on); the mockups call it "Quiet with a daily limit", which is Claude's wording.
-  - The result screen says the mode's name, lists the three answers with a way to change each, and says they can be changed in Settings. A sentence goes under the name only for what the answers don't show: Full drip's 10 reveals a day, and Curated's reveals without a cap. The loosen-later rule stays off this page, as it did in Q29's version, because the Settings chip teaches it.
-  - The text was cut on 2026-11-21 after Jesse picked the one-question-per-screen mockup and said "I fear for the amount of words I'm reading still." The Full drip path went from 208 words to about 130. A line stays only if the picture beside it, the answer rows, or the tour doesn't already say it.
-  - Decided 2026-12-05: build A for 1.1, with the tag on 1 hour. The plan is `WELCOME-QUESTIONS-PLAN.md`.
-  - Open: Dry hours do nothing with watch time off (Q32), so "no limit" plus "stop at night" can't be built today. The mockups skip the night question after "No limit". Making nights work without a daily limit is a rule change.
-  - Expected effect: more installs end up in Quiet or Curated than with Full drip picked ahead of time. That is fine if those people would have left Full drip anyway.
-
 ## Watching
 
 - Background audio at half rate when the tab isn't visible.
 - A "listening" mark that stops a video from draining minutes. It would still take a reveal or a backlog slot to get to it.
+- Dry hours without a daily limit, so the welcome page's night question could follow "No limit" too. Today Dry hours do nothing with watch time off (Q32), so the question is skipped after "No limit" (WELCOME-QUESTIONS-PLAN.md, 2026-12-05). It's a rule change: what stops at night with no clock running, and what the lock says.
+
 - A second Dry hours range, so one person can have night and work hours both. Today there is one range, 11pm to 6am by default, and someone who moves it to 9am to 5pm loses the night (Jesse, 2026-12-05, while wording the welcome questions: "I'm sure some people would want it blocked during work hours"). Q32's rules would cover each range: the video pauses at the start, whole drops go back, and loosening one waits for the reset.
 
 ## Lighter modes
