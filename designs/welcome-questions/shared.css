@@ -1,0 +1,311 @@
+/* Shared by the three mockups. The colors are src/pages.css's tokens: the welcome page follows Chrome's light or dark
+   theme. ?t=dark or ?t=light on the URL forces one, for the switcher. */
+
+:root {
+  --text: #0f0f0f;
+  --muted: #606060;
+  --bg: #ffffff;
+  --chip: rgba(0, 0, 0, 0.05);
+  --line: rgba(0, 0, 0, 0.1);
+  --blue: #42a5f6;
+  --link: #065fd4;
+  --gold: #fdc905;
+  --gold-fg: #0f0f0f;
+  --gray: #f2f2f2;
+  --gray-hover: #e5e5e5;
+  --gray-raised: #d9d9d9;
+  --primary-bg: #0f0f0f;
+  --primary-fg: #fff;
+  --primary-hover: #272727;
+  --night: #33415c;
+  --focus: #065fd4;
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%230f0f0f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-t="light"]) {
+    --text: #f1f1f1;
+    --muted: #aaaaaa;
+    --bg: #0f0f0f;
+    --chip: rgba(255, 255, 255, 0.1);
+    --line: rgba(255, 255, 255, 0.12);
+    --link: #3ea6ff;
+    --gray: #272727;
+    --gray-hover: #3a3a3a;
+    --gray-raised: #4a4a4a;
+    --primary-bg: #fff;
+    --primary-fg: #0f0f0f;
+    --primary-hover: #e5e5e5;
+    --night: #8fa3c8;
+    --focus: #3ea6ff;
+    --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23f1f1f1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    color-scheme: dark;
+  }
+}
+
+:root[data-t="dark"] {
+  --text: #f1f1f1;
+  --muted: #aaaaaa;
+  --bg: #0f0f0f;
+  --chip: rgba(255, 255, 255, 0.1);
+  --line: rgba(255, 255, 255, 0.12);
+  --link: #3ea6ff;
+  --gray: #272727;
+  --gray-hover: #3a3a3a;
+  --gray-raised: #4a4a4a;
+  --primary-bg: #fff;
+  --primary-fg: #0f0f0f;
+  --primary-hover: #e5e5e5;
+  --night: #8fa3c8;
+  --focus: #3ea6ff;
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23f1f1f1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Roboto", "Arial", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}
+
+button,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* drip's drop, from src/icons/drop.svg, as a mask so it takes any color. */
+.drop {
+  display: inline-block;
+  flex: none;
+  width: 0.672em;
+  height: 1em;
+  background: var(--blue);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 893'%3E%3Cpath fill-rule='evenodd' d='M300.095 0C356.43 203.562 376.915 209.963 506.222 378.958C728.101 668.939 514.13 891.882 300.095 892.344C85.1166 892.807 -129.927 669.512 96.5374 378.958C185.347 265.015 251.448 199.721 300.095 0ZM132.39 521.07C102.944 521.07 103.701 556.914 108.823 591.481C119.065 679.819 175.916 743.833 210.481 771.999C245.046 800.165 271.931 788.643 277.06 780.961C282.188 773.279 288.575 752.796 256.569 728.471C224.562 704.146 179.753 672.138 164.397 578.682C164.393 578.59 161.812 521.071 132.39 521.07Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 893'%3E%3Cpath fill-rule='evenodd' d='M300.095 0C356.43 203.562 376.915 209.963 506.222 378.958C728.101 668.939 514.13 891.882 300.095 892.344C85.1166 892.807 -129.927 669.512 96.5374 378.958C185.347 265.015 251.448 199.721 300.095 0ZM132.39 521.07C102.944 521.07 103.701 556.914 108.823 591.481C119.065 679.819 175.916 743.833 210.481 771.999C245.046 800.165 271.931 788.643 277.06 780.961C282.188 773.279 288.575 752.796 256.569 728.471C224.562 704.146 179.753 672.138 164.397 578.682C164.393 578.59 161.812 521.071 132.39 521.07Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+}
+
+.brand .drop {
+  font-size: 24px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 20px;
+  background: var(--gray);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: var(--gray-hover);
+}
+
+.btn.primary {
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+}
+
+.btn.primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn[disabled] {
+  background: var(--gray);
+  color: var(--muted);
+  cursor: default;
+}
+
+.linkish {
+  color: var(--link);
+  font-weight: 500;
+}
+
+.linkish:hover {
+  text-decoration: underline;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* "A good place to start" is drip's gray chip with the drop, like "Recommended" and "3 kept". */
+.start-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 9px 1px 7px;
+  border-radius: 10px;
+  background: var(--chip);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.start-tag .drop {
+  font-size: 13px;
+}
+
+/* The hour pickers. The arrow is drawn 12px from the edge and the text never runs under it. */
+.time {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 32px;
+  padding: 0 36px 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--chip) var(--chev) right 12px center / 12px no-repeat;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* A day as a strip, midnight to midnight, with the hours YouTube is off filled in. */
+.strip {
+  display: block;
+  height: 0.6em;
+  border-radius: 0.3em;
+  background: var(--gray-raised);
+}
+
+/* A small drawing of a home page, sized in em so one drawing serves every size. */
+.mini {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  width: 13.2em;
+  height: 8em;
+  padding: 1.5em 1.6em 0.9em;
+  border-radius: 0.8em;
+  background: var(--bg);
+  font-size: 10px;
+}
+
+.mini::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.9em;
+  border-bottom: 1px solid var(--line);
+}
+
+.m-stats {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.m-glass {
+  position: relative;
+  width: 1.2em;
+  height: 1.4em;
+  margin-right: 0.3em;
+  overflow: hidden;
+  border-radius: 0.3em;
+  background: var(--chip);
+}
+
+.m-glass::after {
+  content: "";
+  position: absolute;
+  inset: 40% 0.2em 0.2em;
+  border-radius: 0.1em;
+  background: var(--blue);
+}
+
+.m-stats .drop {
+  font-size: 0.9em;
+}
+
+.m-btns {
+  display: flex;
+  gap: 0.4em;
+  width: 100%;
+}
+
+.m-btn {
+  flex: 1;
+  height: 1.1em;
+  border-radius: 0.55em;
+  background: var(--chip);
+}
+
+.m-btn.gold {
+  flex: 2.4;
+  background: var(--gold);
+}
+
+.m-search {
+  display: flex;
+  width: 84%;
+  height: 1.2em;
+  overflow: hidden;
+  border: 1px solid var(--gray-raised);
+  border-radius: 0.6em;
+}
+
+.m-search::after {
+  content: "";
+  width: 1.7em;
+  margin-left: auto;
+  background: var(--chip);
+}
+
+.mini .strip {
+  width: 100%;
+  height: 0.4em;
+}
+
+.note {
+  max-width: 56ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
