@@ -1396,6 +1396,88 @@
     return changes;
   }
 
+  // The welcome questions (Q29 since 2026-12-05, WELCOME-QUESTIONS-PLAN.md). The welcome page asks three things and
+  // these turn the answers into settings and back. The page draws, and sends what welcomeChangesSince returns.
+
+  /**
+   * One visitor's answers. `day` is minutes a day as the question offers them, or 'other' for a saved amount it doesn't
+   * offer, read back from Settings. `from` and `to` are the Dry hours, filled in from the start.
+   * @typedef {{home: 'search' | 'recs' | null, day: 'none' | '30' | '60' | '120' | 'other' | null,
+   *   night: 'no' | 'yes' | null, from: number, to: number}} WelcomeAnswers
+   */
+
+  /** The daily amounts the day question offers, in minutes. Each is counted in 15-minute drops. */
+  const WELCOME_DAYS = Object.freeze({ 30: 30, 60: 60, 120: 120 });
+  const WELCOME_DROP = 15;
+
+  /**
+   * The settings a set of answers saves, or null while a question that applies is unanswered. A search box takes
+   * Quiet's parts and recommendations take Curated's or Full drip's, so three of the four results are a mode (C1).
+   * "No limit" turns the clock off and Dry hours with it, since they do nothing without the clock (Q32).
+   * @param {WelcomeAnswers} a
+   * @returns {Partial<Settings> | null}
+   */
+  function welcomeChanges(a) {
+    const limited = !!a.day && a.day !== 'none';
+    if (!a.home || !a.day || (limited && !a.night)) return null;
+    /** @type {Partial<Settings>} */
+    const changes = a.home === 'search'
+      ? { cards: 'off', searchCap: false, stash: false }
+      : { cards: limited ? 'limited' : 'unlimited', searchCap: true, stash: true };
+    changes.clock = limited;
+    const minutes = /** @type {Record<string, number>} */ (WELCOME_DAYS)[a.day];
+    if (minutes) {
+      changes.watchTokensPerDay = minutes / WELCOME_DROP;
+      changes.minutesPerToken = WELCOME_DROP;
+    }
+    // The same hour twice is no Dry hours in state (dryHourSet), so it saves as off.
+    changes.dryHours = limited && a.night === 'yes' && a.from !== a.to;
+    if (changes.dryHours) {
+      changes.dryFrom = a.from;
+      changes.dryTo = a.to;
+    }
+    return changes;
+  }
+
+  /**
+   * The answers that a set of settings reads as, for a reloaded result or tour (C4). Cards off is the search box. A
+   * daily amount counts by its minutes, so 3 drops of 20 minutes is "1 hour", and one the question doesn't offer is
+   * 'other'.
+   * @param {Settings} s
+   * @returns {WelcomeAnswers}
+   */
+  function welcomeAnswers(s) {
+    const minutes = s.watchTokensPerDay * s.minutesPerToken;
+    const offered = Object.keys(WELCOME_DAYS).find((key) => /** @type {Record<string, number>} */ (WELCOME_DAYS)[key] === minutes);
+    return {
+      home: s.cards === 'off' ? 'search' : 'recs',
+      day: !s.clock ? 'none' : /** @type {'30' | '60' | '120' | undefined} */ (offered) ?? 'other',
+      night: s.dryHours && s.dryFrom !== s.dryTo ? 'yes' : 'no',
+      from: s.dryFrom,
+      to: s.dryTo,
+    };
+  }
+
+  /**
+   * What the result screen sends after a change: only the settings whose value moved from `before`'s to `after`'s, so
+   * changing one answer never resets a part someone set in Settings. With no `before`, everything. Null while
+   * `after` is unanswered.
+   * @param {WelcomeAnswers | null} before
+   * @param {WelcomeAnswers} after
+   * @returns {Partial<Settings> | null}
+   */
+  function welcomeChangesSince(before, after) {
+    const next = welcomeChanges(after);
+    const prev = before && welcomeChanges(before);
+    if (!next || !prev) return next;
+    /** @type {Record<string, unknown>} */
+    const moved = {};
+    for (const [key, value] of Object.entries(next)) {
+      if (/** @type {Record<string, unknown>} */ (prev)[key] !== value) moved[key] = value;
+    }
+    return moved;
+  }
+
   // Export, import, and reset (RELEASE-PLAN.md, item 5). None of them touch today's drops or cards, and settings go
   // through updateSettings, so anything that loosens a limit waits for the reset (Q6).
 
@@ -1919,7 +2001,7 @@
 
   /** @type {any} */ (globalThis).Drip = {
     isOlder, newer,
-    DEFAULT_SETTINGS, MODES, modeOf, planned, settingsToSave, dayKey, addDays, daysBetween, initialState, hydrate,
+    DEFAULT_SETTINGS, MODES, modeOf, planned, settingsToSave, welcomeChanges, welcomeAnswers, welcomeChangesSince, dayKey, addDays, daysBetween, initialState, hydrate,
     rollDay, logDay, spendWatch, reveal, resolveCurrent, revealNext, buyIfOut, addBacklog,
     firstDayUntil, removeBacklog, swapBacklog, swapFollow, editsSince, markProgress, charge, chargeTick, watchStatus, needThis, needThisUses, needThisUsed, needThisLeft, needThisBack, dryUntil, drySoon, enterDry, dryBackSeen, cleanSettings,
     isLoosening, mayReveal, canDeal, updateSettings, waitingCount, cancelPending, refillSeen, caps, formatMinutes, stashedAgo, cleanVideo,
