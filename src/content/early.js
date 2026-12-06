@@ -37,6 +37,12 @@
    * YouTube's play() before one fires (Codex, 2026-11-03).
    */
   let heldId = '';
+  /**
+   * The video this page has already let play. When the hold goes up on it, because the minutes ran out, early.css keeps
+   * its paused picture until the lock covers it: hidden, the player was a black box for the 0.8 seconds the last drop
+   * takes to fall (Jesse, 2026-12-05). A video that arrives locked has shown nothing yet, and its player stays hidden.
+   */
+  let openId = '';
 
   function videoId() {
     return location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') || '' : '';
@@ -48,6 +54,12 @@
     document.documentElement.toggleAttribute('data-drip-hold', hold);
   }
 
+  /** Tells early.css which video's picture may stay under a hold. @param {string} id */
+  function setOpen(id) {
+    openId = id;
+    document.documentElement.toggleAttribute('data-drip-open', !!id);
+  }
+
   /**
    * @param {boolean} [fromStorage] A balance change while the page is open. With grace mode on, pausing a video that's
    *   already playing is watch.js's job then, because only it knows whether that video has grace.
@@ -57,6 +69,7 @@
     if (id !== decisionId) {
       pausedWhileUnknown = null;
       heldId = '';
+      setOpen('');
     }
     decisionId = id;
     if (!storageKnown) {
@@ -73,6 +86,7 @@
     // Grace is watch.js's call, for a video already playing when time ran out. It marks that video on <html>.
     locked = Drip.earlyLocked(state, Date.now(), id) && document.documentElement.getAttribute('data-drip-grace') !== id;
     setHold(!!id && locked);
+    if (id && !locked && openId !== id) setOpen(id);
 
     const pending = pausedWhileUnknown;
     pausedWhileUnknown = null;

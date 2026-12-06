@@ -25,7 +25,7 @@ Start from a reloaded extension and refreshed YouTube tabs. The dev panel's Cloc
 14. The page opens in theater mode. There's no sidebar, and the end screen shows no suggestions. The title, channel row, and description sit centered under the video, in theater and default mode. There's no Join and no "Shop the ... store" shelf, and the buttons are Like, Share, Save, Download, and "...". Expand the description: the transcript is there, but no game card and no channel card. Open the transcript, and the column on the right comes back; close it, and the page centers again. A playlist's queue and a live stream's chat keep their column. A hashtag in the description opens the drip page.
 15. Comments are hidden behind Show comments. Clicking it shows them for this video only. The next video hides them again.
 16. In fullscreen, the player has no Comments button.
-17. Let the minutes run out while a video plays, with grace mode off. It pauses within a second or two of 0 and the lock shows.
+17. Let the minutes run out while a video plays, with grace mode off. It pauses within a second or two of 0 and the lock shows. With the pill in view, the paused picture stays up while the last drop falls, and the player doesn't go black before the water covers it.
 18. Turn grace mode on (it applies at the next reset). The next day, run out of minutes mid-video. That video finishes, and opening another video shows the lock.
 19. With minutes left, play two videos in two tabs for a minute. The minutes go down by about one minute, not two.
 20. On the lock, click I need this one, type a reason, and unlock. The video plays, the pill says Unlocked, and the reason shows under Why you needed one in Settings.

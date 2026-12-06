@@ -66,6 +66,8 @@ function makePage() {
     async initial(state) { resolveStorage({ drip: state }); await initialStorage; await Promise.resolve(); },
     /** @param {any} state @param {string} [area] */
     changed(state, area = 'local') { for (const fn of storageListeners) fn({ drip: { newValue: state } }, area); },
+    /** @param {string} name */
+    fire(name) { for (const fn of handlers[name] || []) fn({}); },
   };
 }
 
@@ -165,6 +167,64 @@ test('early keeps a waiting clock change on until its reset day, then clears the
   page.changed(state);
   assert.equal(page.root.hasAttribute('data-drip-clock'), false);
   await new page.PageMedia().play();
+});
+
+// The player went black for the 0.8 seconds between the minutes running out and the lock (Jesse, 2026-12-05).
+// early.js marks a video it has let play with data-drip-open, and early.css leaves that one's picture up under a hold.
+
+test('early keeps the picture of a video that was playing when its minutes ran out', async () => {
+  const page = makePage();
+  page.loadEarly();
+  const state = page.state();
+  state.watchSecondsLeft = 600;
+  await page.initial(state);
+  assert.equal(page.root.hasAttribute('data-drip-hold'), false);
+  assert.equal(page.root.hasAttribute('data-drip-open'), true);
+  state.watchSecondsLeft = 0;
+  page.changed(state);
+  assert.equal(page.root.hasAttribute('data-drip-hold'), true);
+  assert.equal(page.root.hasAttribute('data-drip-open'), true, 'the paused picture stays until the lock covers it');
+});
+
+test('early hides the player of a video that arrives locked, or before storage has answered', async () => {
+  const page = makePage();
+  page.loadEarly();
+  assert.equal(page.root.hasAttribute('data-drip-hold'), true);
+  assert.equal(page.root.hasAttribute('data-drip-open'), false, 'not known yet');
+  await page.initial(page.state());
+  assert.equal(page.root.hasAttribute('data-drip-hold'), true);
+  assert.equal(page.root.hasAttribute('data-drip-open'), false, 'no minutes on arrival');
+});
+
+test('early gives the next video no pass from the last one', async () => {
+  const page = makePage();
+  page.loadEarly();
+  const state = page.state();
+  state.watchSecondsLeft = 600;
+  await page.initial(state);
+  state.watchSecondsLeft = 0;
+  page.changed(state);
+  assert.equal(page.root.hasAttribute('data-drip-open'), true);
+  page.location.search = '?v=bbb';
+  page.fire('yt-navigate-finish');
+  assert.equal(page.root.hasAttribute('data-drip-hold'), true);
+  assert.equal(page.root.hasAttribute('data-drip-open'), false, 'bbb arrived locked');
+  state.watchSecondsLeft = 900;
+  page.changed(state);
+  assert.equal(page.root.hasAttribute('data-drip-open'), true, 'bbb plays once minutes are bought');
+  page.location.pathname = '/results';
+  page.location.search = '?search_query=x';
+  page.fire('yt-navigate-finish');
+  assert.equal(page.root.hasAttribute('data-drip-open'), false, 'off the watch page');
+});
+
+test('early.css hides a held player only when the video has not been let play', () => {
+  const css = fs.readFileSync(path.join(SRC, 'content/early.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].includes('[data-drip-hold]') && m[1].includes('#movie_player'));
+  assert.equal(rules.length, 1);
+  assert.match(rules[0][2], /visibility:\s*hidden/);
+  assert.match(rules[0][1], /html\[data-drip-hold\]:not\([^)]*\[data-drip-open\][^)]*\)/);
+  assert.match(rules[0][1], /:not\(:has\(#drip-lock\)\)/);
 });
 
 // drip's menu asks guard.js for YouTube's in-page navigation (design C). Written from the signed-in test of 2026-11-10,
