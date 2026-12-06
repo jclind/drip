@@ -18,16 +18,16 @@
   };
 
   const ASK = {
-    home: 'What do you want where the home feed was?',
+    home: 'What should replace the home feed?',
     day: 'How much YouTube a day feels right?',
     night: 'Should YouTube stop at night?',
   };
   const HOME = {
-    search: { label: 'Just a search box', what: 'No recommendations. You search for what you came for.' },
-    recs: { label: 'One recommendation at a time', what: 'Reveal a video, then watch it, save it, or pass.' },
+    search: { label: 'Just a search box', what: 'No recommendations.' },
+    recs: { label: 'One recommendation at a time', what: 'Watch it, save it, or pass.' },
   };
   const DAY = { none: 'No limit', 30: '30 minutes', 60: '1 hour', 120: '2 hours' };
-  const NOTE = 'You can change any of this in Settings. For your first 24 hours, changes apply right away. After that, a looser limit waits for the next day.';
+  const NOTE = 'You can change any of this in Settings.';
 
   /** @param {number} h */
   const hour = (h) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
@@ -46,7 +46,7 @@
     return el;
   }
 
-  /** What the answers build: the mode's name, one sentence on it, and whether every question that applies is answered. */
+  /** What the answers build: the mode's name, a sentence on what the answer rows don't show, and whether every question that applies is answered. */
   function built(a = answers) {
     const limited = !!a.day && a.day !== 'none';
     const drops = limited ? Number(a.day) / 15 : 0;
@@ -55,21 +55,17 @@
     let short = '';
     let what = '';
     if (a.home && a.day) {
-      const time = DAY[a.day];
       if (a.home === 'search' && !limited) {
         name = short = 'Quiet';
-        what = "Hides YouTube's feeds. Search is all that's left.";
       } else if (a.home === 'search') {
         name = 'Quiet with a daily limit';
-        what = `A search box, and ${time} of watching a day. The video stops when the time runs out.`;
       } else if (!limited) {
         name = short = 'Curated';
-        what = 'New videos come one at a time, as many as you want.';
+        what = 'Reveal as many as you want.';
       } else {
         name = short = 'Full drip';
-        what = `${time[0].toUpperCase()}${time.slice(1)} of watching and 10 new videos a day. The video stops when the time runs out.`;
+        what = 'You can reveal 10 videos a day.';
       }
-      if (night) what += ` YouTube stops from ${hour(a.from)} to ${hour(a.to)}.`;
     }
     const left = [a.home, a.day, limited || !a.day ? a.night : 'skip'].filter((v) => !v).length;
     return { limited, drops, night, name, what, left, done: left === 0, go: short ? `See how ${short} works` : 'See how it works' };
@@ -114,9 +110,15 @@
       b.night && strip(true, a));
   }
 
-  /** Today's default, in one click: recommendations, 1 hour, no stop at night. */
-  function recommended() {
-    Object.assign(answers, { home: 'recs', day: '60', night: 'no' });
+  /**
+   * Today's default, in one click: recommendations, 1 hour, no stop at night.
+   * An answer named in `keep` stays as the visitor gave it.
+   * @param {string[]} [keep]
+   */
+  function recommended(keep = []) {
+    for (const [key, value] of Object.entries({ home: 'recs', day: '60', night: 'no' })) {
+      if (!keep.includes(key) || !answers[key]) answers[key] = value;
+    }
   }
 
   Object.assign(window, { Flow: { answers, ASK, HOME, DAY, NOTE, hour, h, built, drops, strip, time, mini, recommended } });

@@ -58,6 +58,11 @@
     font-size: 15px;
   }
 
+  /* A question with no line under it. */
+  .ask + .answers {
+    margin-top: 28px;
+  }
+
   .answers {
     display: flex;
     flex-direction: column;
@@ -133,6 +138,10 @@
 
   .done-head .ask {
     margin: 0 0 8px;
+  }
+
+  .done-head .ask:last-child {
+    margin: 0;
   }
 
   .done-head .sub {
@@ -242,23 +251,22 @@
     const SCREENS = {
       home: () => [
         h('h2', { class: 'ask' }, ASK.home),
-        h('p', { class: 'sub' }, 'drip takes the feed away. This is what you get in its place.'),
         h('div', { class: 'answers' },
           row('home', 'search', [HOME.search.label], HOME.search.what, mini({ home: 'search' })),
           row('home', 'recs', [HOME.recs.label], HOME.recs.what, mini({ home: 'recs' }))),
       ],
       day: () => [
         h('h2', { class: 'ask' }, ASK.day),
-        h('p', { class: 'sub' }, 'Time comes in drops of 15 minutes. When it runs out, the video stops.'),
+        h('p', { class: 'sub' }, 'When the time runs out, the video stops.'),
         h('div', { class: 'answers' },
           row('day', 'none', [DAY.none], '', false),
           row('day', '30', [DAY[30]], '', drops(2)),
-          row('day', '60', [DAY[60], h('span', { class: 'start-tag' }, h('i', { class: 'drop' }), 'A good place to start')], '', drops(4)),
+          row('day', '60', [DAY[60], h('span', { class: 'start-tag' }, h('i', { class: 'drop' }), 'Recommended')], '', drops(4)),
           row('day', '120', [DAY[120]], '', drops(8))),
       ],
       night: () => [
         h('h2', { class: 'ask' }, ASK.night),
-        h('p', { class: 'sub' }, "The video pauses when the night starts, and you can't add time until morning."),
+        h('p', { class: 'sub' }, "You can't add time until the night ends."),
         h('div', { class: 'answers' },
           row('night', 'no', ['No'], '', strip(false)),
           row('night', 'yes', [`Yes, from ${hour(answers.from)} to ${hour(answers.to)}`], 'You can set the hours next.', strip(true))),
@@ -274,14 +282,14 @@
         h('button', { class: 'linkish', type: 'button', onclick: () => { step = key; render(); } }, 'Change'));
       return [
         h('div', { class: 'done-head' },
-          h('div', null, h('h2', { class: 'ask' }, `That's ${b.name}.`), h('p', { class: 'sub' }, b.what)),
+          h('div', null, h('h2', { class: 'ask' }, `That's ${b.name}.`), b.what && h('p', { class: 'sub' }, b.what)),
           mini()),
         h('ul', { class: 'rows' },
           line('Home', 'home', HOME[answers.home].label),
           line('A day', 'day', DAY[answers.day]),
           b.limited && line('Night', 'night', ...(b.night
             ? ['Stops from', time('from', render), 'to', time('to', render)]
-            : ['Stays on']))),
+            : ['No stop']))),
         h('p', { class: 'note' }, NOTE),
         h('button', { class: 'btn primary', type: 'button' }, b.go),
       ];
@@ -295,7 +303,7 @@
         ...SCREENS[step](),
         h('div', { class: 'under' },
           i > 0 ? h('button', { class: 'btn', type: 'button', onclick: () => { step = steps()[i - 1]; render(); } }, 'Back') : h('span'),
-          h('button', { class: 'linkish', type: 'button', onclick: () => { recommended(); step = 'done'; render(); } }, 'Use the recommended setup')),
+          h('button', { class: 'linkish', type: 'button', onclick: () => { recommended(steps().slice(0, i)); step = 'done'; render(); } }, 'Use the recommended setup')),
       ];
       screen.replaceChildren(h('section', { class: `screen${step === 'done' ? ' done' : ''}` }, ...body));
     }
