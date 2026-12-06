@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C, In a sentence</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 32px 24px 64px;
+  }
+
+  /* The whole setup is three sentences the visitor finishes. */
+  .say {
+    margin: 72px 0 0;
+    font-size: 32px;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.015em;
+  }
+
+  .say p {
+    margin: 0 0 0.5em;
+  }
+
+  .say p.is-later {
+    color: var(--muted);
+  }
+
+  /* An answer on offer. */
+  .opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    margin: 0.12em 0.1em;
+    padding: 0 0.5em;
+    border-radius: 0.75em;
+    background: var(--gray);
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: inherit;
+    animation: offer 200ms ease-out backwards;
+  }
+
+  .opt:nth-of-type(2) { animation-delay: 40ms; }
+  .opt:nth-of-type(3) { animation-delay: 80ms; }
+  .opt:nth-of-type(4) { animation-delay: 120ms; }
+
+  @keyframes offer {
+    from { opacity: 0; transform: translateY(4px); }
+  }
+
+  .opt:hover {
+    background: var(--primary-bg);
+    color: var(--primary-fg);
+  }
+
+  .opt .drop {
+    font-size: 0.6em;
+  }
+
+  .or {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  /* An answer given. It reads as part of the sentence, and a click opens it again. */
+  .said {
+    font-weight: 500;
+    letter-spacing: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--blue);
+    text-decoration-thickness: 3px;
+    text-underline-offset: 0.2em;
+  }
+
+  .said:hover {
+    text-decoration-color: var(--text);
+  }
+
+  /* An answer not reached yet. */
+  .blank {
+    display: inline-block;
+    width: 4.2em;
+    height: 1em;
+    vertical-align: -0.16em;
+    border-radius: 0.5em;
+    background: var(--gray);
+  }
+
+  .say .time {
+    height: 1.3em;
+    margin: 0 0.1em;
+    padding: 0 1.25em 0 0.45em;
+    border-radius: 0.65em;
+    background-position: right 0.45em center;
+    background-size: 0.4em;
+    font-weight: 500;
+    letter-spacing: inherit;
+    vertical-align: baseline;
+  }
+
+  .hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 22px;
+    margin: 20px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .hint .drop {
+    font-size: 15px;
+  }
+
+  .result {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 24px;
+    margin-top: 40px;
+    padding-top: 36px;
+    border-top: 1px solid var(--line);
+    animation: offer 260ms ease-out;
+  }
+
+  .result-name {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    margin: 0 0 20px;
+    font-size: 32px;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+
+  .result-name .drop {
+    font-size: 0.85em;
+  }
+
+  .result .mini {
+    font-size: 14px;
+    background: var(--gray);
+  }
+
+  .after {
+    margin-top: 20px;
+  }
+
+  .recommended {
+    margin-top: 36px;
+  }
+
+  @media (max-width: 560px) {
+    main {
+      padding: 24px 16px 48px;
+    }
+
+    .say {
+      margin-top: 44px;
+      font-size: 24px;
+    }
+
+    .result {
+      grid-template-columns: 1fr;
+    }
+
+    .result-name {
+      font-size: 26px;
+    }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1 class="brand"><i class="drop"></i>drip</h1>
+  <div class="say" id="say"></div>
+  <p class="hint" id="hint"></p>
+  <div id="result"></div>
+  <p class="recommended" id="recommended"></p>
+</main>
+<script src="flow.js"></script>
+<script>
+  // @ts-check
+  // C, In a sentence: the setup is three sentences, and each answer is a phrase the visitor picks to finish one.
+  (() => {
+    const { answers, NOTE, hour, h, built, time, mini, recommended } = window.Flow;
+    const say = document.getElementById('say');
+    const hint = document.getElementById('hint');
+    const result = document.getElementById('result');
+    const rec = document.getElementById('recommended');
+
+    const PHRASE = {
+      home: { search: 'a search box', recs: 'one recommendation at a time' },
+      day: { none: 'unlimited', 30: '30 minutes', 60: '1 hour', 120: '2 hours' },
+      night: { no: 'stays on', yes: '' },
+    };
+    const keys = () => (answers.day === 'none' ? ['home', 'day'] : ['home', 'day', 'night']);
+    const firstOpen = () => keys().find((k) => !answers[k]) || '';
+    let open = firstOpen();
+
+    /** The slot of one sentence: its offers when it's the open one, the phrase picked, or a blank. @param {string} key */
+    function slot(key) {
+      if (open === key) {
+        const offers = Object.keys(PHRASE[key]).map((value) => h('button', {
+          class: 'opt', type: 'button', onclick: () => { answers[key] = value; open = firstOpen(); render(); },
+        }, key === 'day' && value === '60' && h('i', { class: 'drop' }),
+        key === 'night' && value === 'yes' ? `stops from ${hour(answers.from)} to ${hour(answers.to)}` : PHRASE[key][value]));
+        if (offers.length !== 2) return offers;
+        return [offers[0], h('span', { class: 'or' }, ' or '), offers[1]];
+      }
+      if (!answers[key]) return [h('button', { class: 'blank', type: 'button', 'aria-label': 'Answer this one', onclick: () => { open = key; render(); } })];
+      const reopen = () => { open = key; render(); };
+      if (key === 'night' && answers.night === 'yes') {
+        return [h('button', { class: 'said', type: 'button', onclick: reopen }, 'stops'), ' from ', time('from', render), ' to ', time('to', render)];
+      }
+      return [h('button', { class: 'said', type: 'button', onclick: reopen }, PHRASE[key][answers[key]])];
+    }
+
+    function render() {
+      const b = built();
+      const later = (/** @type {string} */ key) => (!answers[key] && open !== key ? 'is-later' : '');
+      say.replaceChildren(
+        h('p', { class: later('home') }, 'Where the home feed was, I want ', ...slot('home'), '.'),
+        h('p', { class: later('day') }, 'A day of YouTube is ', ...slot('day'), '.'),
+        answers.day === 'none'
+          ? h('p', { class: 'is-later' }, 'At night, YouTube stays on.')
+          : h('p', { class: later('night') }, 'At night, YouTube ', ...slot('night'), '.'));
+      hint.replaceChildren(...(open === 'day' ? [h('i', { class: 'drop' }), '1 hour is a good place to start. You can tighten it any time.']
+        : answers.day === 'none' ? ['Stopping at night needs a daily limit.'] : []));
+      result.replaceChildren(...(b.done && !open ? [h('section', { class: 'result' },
+        h('div', null,
+          h('h2', { class: 'result-name' }, h('i', { class: 'drop' }), `That's ${b.name}.`),
+          h('button', { class: 'btn primary', type: 'button' }, b.go),
+          h('p', { class: 'note after' }, NOTE)),
+        mini())] : []));
+      rec.replaceChildren(...(b.done ? [] : [h('button', {
+        class: 'linkish', type: 'button', onclick: () => { recommended(); open = ''; render(); },
+      }, 'Use the recommended setup')]));
+    }
+
+    render();
+  })();
+</script>
+</body>
+</html>

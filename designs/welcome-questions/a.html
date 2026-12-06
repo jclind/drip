@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A, One at a time</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+  main {
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 32px 16px 64px;
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* One drop per question. A filled drop is an answered one. */
+  .progress {
+    display: flex;
+    gap: 7px;
+    font-size: 17px;
+  }
+
+  .progress .drop {
+    background: var(--gray-raised);
+    transition: background 200ms;
+  }
+
+  .progress .drop.is-on {
+    background: var(--blue);
+  }
+
+  .screen {
+    animation: arrive 180ms ease-out;
+  }
+
+  @keyframes arrive {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+
+  .ask {
+    margin: 64px 0 8px;
+    font-size: 30px;
+    font-weight: 500;
+    line-height: 36px;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  .sub {
+    margin: 0 0 28px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  /* A question with no line under it. */
+  .ask + .answers {
+    margin-top: 28px;
+  }
+
+  .answers {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ans {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    min-height: 72px;
+    padding: 14px 16px 14px 20px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    background: var(--gray);
+    text-align: left;
+  }
+
+  .ans:hover {
+    background: var(--gray-hover);
+  }
+
+  .ans[aria-pressed="true"] {
+    border-color: var(--blue);
+  }
+
+  .ans-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 17px;
+    font-weight: 500;
+  }
+
+  .ans-what {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .ans .drops {
+    display: flex;
+    gap: 5px;
+    font-size: 22px;
+  }
+
+  .ans .strip {
+    width: 132px;
+    height: 8px;
+  }
+
+  .under {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 28px;
+  }
+
+  /* The result. */
+  .done-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 24px;
+    margin: 64px 0 32px;
+  }
+
+  .done-head .ask {
+    margin: 0 0 8px;
+  }
+
+  .done-head .ask:last-child {
+    margin: 0;
+  }
+
+  .done-head .sub {
+    margin: 0;
+  }
+
+  .done-head .mini {
+    font-size: 15px;
+    background: var(--gray);
+  }
+
+  .rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 64px 1fr auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .row-val {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  /* "to" stays with its hour picker when the Night row wraps, at 390px. */
+  .row-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .done .note {
+    margin: 20px 0 28px;
+  }
+
+  @media (max-width: 480px) {
+    .ask {
+      margin-top: 40px;
+      font-size: 26px;
+      line-height: 32px;
+    }
+
+    .done-head {
+      grid-template-columns: 1fr;
+      margin-top: 40px;
+    }
+
+    .ans .mini {
+      font-size: 7px;
+    }
+
+    .ans .strip {
+      width: 84px;
+    }
+
+    .ans .drops {
+      gap: 3px;
+      font-size: 16px;
+    }
+
+    .row {
+      grid-template-columns: 48px 1fr auto;
+    }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1 class="brand"><i class="drop"></i>drip</h1>
+    <div class="progress" id="progress"></div>
+  </header>
+  <div id="screen"></div>
+</main>
+<script src="flow.js"></script>
+<script>
+  // @ts-check
+  // A, One at a time: a question owns the screen, an answer moves on, and the result lists the answers.
+  (() => {
+    const { answers, ASK, HOME, DAY, NOTE, hour, h, built, drops, strip, time, mini, recommended } = window.Flow;
+    const screen = document.getElementById('screen');
+    const progress = document.getElementById('progress');
+
+    /** The questions that apply: the night question goes when there is no daily limit (Q32). */
+    const steps = () => (answers.day === 'none' ? ['home', 'day'] : ['home', 'day', 'night']);
+    const firstOpen = () => steps().find((s) => !answers[s]) || 'done';
+    let step = firstOpen();
+
+    /** @param {string} key @param {string} value */
+    function answer(key, value) {
+      answers[key] = value;
+      step = firstOpen();
+      render();
+    }
+
+    /** @param {string} key @param {string} value @param {(Node | string | false)[]} name @param {string} what @param {Node | false} pic */
+    const row = (key, value, name, what, pic) => h('button', {
+      class: 'ans', type: 'button', 'aria-pressed': String(answers[key] === value), onclick: () => answer(key, value),
+    }, h('span', null, h('span', { class: 'ans-name' }, ...name), what && h('span', { class: 'ans-what' }, what)), pic);
+
+    const SCREENS = {
+      home: () => [
+        h('h2', { class: 'ask' }, ASK.home),
+        h('div', { class: 'answers' },
+          row('home', 'search', [HOME.search.label], HOME.search.what, mini({ home: 'search' })),
+          row('home', 'recs', [HOME.recs.label], HOME.recs.what, mini({ home: 'recs' }))),
+      ],
+      day: () => [
+        h('h2', { class: 'ask' }, ASK.day),
+        h('p', { class: 'sub' }, 'When the time runs out, the video stops.'),
+        h('div', { class: 'answers' },
+          row('day', 'none', [DAY.none], '', false),
+          row('day', '30', [DAY[30]], '', drops(2)),
+          row('day', '60', [DAY[60], h('span', { class: 'start-tag' }, h('i', { class: 'drop' }), 'Recommended')], '', drops(4)),
+          row('day', '120', [DAY[120]], '', drops(8))),
+      ],
+      night: () => [
+        h('h2', { class: 'ask' }, ASK.night),
+        h('p', { class: 'sub' }, 'Videos stop during those hours.'),
+        h('div', { class: 'answers' },
+          row('night', 'no', ['No'], '', strip(false)),
+          row('night', 'yes', [`Yes, from ${hour(answers.from)} to ${hour(answers.to)}`], 'Any hours work, a workday too. You pick them next.', strip(true))),
+      ],
+    };
+
+    function done() {
+      const b = built();
+      /** A word and its hour picker, which wrap to the next line together. @param {string} word @param {Node} picker */
+      const pair = (word, picker) => h('span', { class: 'row-pair' }, word, picker);
+      /** @param {string} label @param {string} key @param {(Node | string)[]} val */
+      const line = (label, key, ...val) => h('li', { class: 'row' },
+        h('span', { class: 'muted' }, label),
+        h('span', { class: 'row-val' }, ...val),
+        h('button', { class: 'linkish', type: 'button', onclick: () => { step = key; render(); } }, 'Change'));
+      return [
+        h('div', { class: 'done-head' },
+          h('div', null, h('h2', { class: 'ask' }, `That's ${b.name}.`), b.what && h('p', { class: 'sub' }, b.what)),
+          mini()),
+        h('ul', { class: 'rows' },
+          line('Home', 'home', HOME[answers.home].label),
+          line('A day', 'day', DAY[answers.day]),
+          b.limited && line('Dry hours', 'night', ...(b.night
+            ? [pair('Stops from', time('from', render)), pair('to', time('to', render))]
+            : ['No stop']))),
+        h('p', { class: 'note' }, NOTE),
+        h('button', { class: 'btn primary', type: 'button' }, b.go),
+      ];
+    }
+
+    function render() {
+      progress.replaceChildren(...steps().map((s) => h('i', { class: `drop${answers[s] ? ' is-on' : ''}` })));
+      progress.setAttribute('aria-label', step === 'done' ? 'All answered' : `Question ${steps().indexOf(step) + 1} of ${steps().length}`);
+      const i = steps().indexOf(step);
+      const body = step === 'done' ? done() : [
+        ...SCREENS[step](),
+        h('div', { class: 'under' },
+          i > 0 ? h('button', { class: 'btn', type: 'button', onclick: () => { step = steps()[i - 1]; render(); } }, 'Back') : h('span'),
+          h('button', { class: 'linkish', type: 'button', onclick: () => { recommended(steps().slice(0, i)); step = 'done'; render(); } }, 'Use the recommended setup')),
+      ];
+      screen.replaceChildren(h('section', { class: `screen${step === 'done' ? ' done' : ''}` }, ...body));
+    }
+
+    render();
+  })();
+</script>
+</body>
+</html>

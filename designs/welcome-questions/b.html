@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B, Live preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="shared.css">
+<style>
+  main {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 32px 24px 64px;
+  }
+
+  .tagline {
+    margin: 6px 0 0;
+    font-size: 17px;
+  }
+
+  .cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    align-items: start;
+    gap: 72px;
+    margin-top: 56px;
+  }
+
+  .q + .q {
+    margin-top: 44px;
+  }
+
+  .q-ask {
+    margin: 0 0 14px;
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 26px;
+  }
+
+  .q.is-off .q-ask {
+    color: var(--muted);
+  }
+
+  /* The answers of one question, as one control. Nothing is pressed until the visitor presses it. */
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 24px;
+    background: var(--gray);
+  }
+
+  .seg button {
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 20px;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .seg button:hover {
+    background: var(--gray-hover);
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--primary-bg);
+    color: var(--primary-fg);
+  }
+
+  .seg button[disabled] {
+    color: var(--muted);
+    cursor: default;
+    background: none;
+  }
+
+  .q-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-height: 32px;
+    margin: 10px 0 0 4px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .q-hint .drop {
+    font-size: 14px;
+  }
+
+  .q-hint .time {
+    color: var(--text);
+  }
+
+  .recommended {
+    margin-top: 44px;
+  }
+
+  /* The home page the answers build, drawn as they come in. */
+  .side {
+    position: sticky;
+    top: 32px;
+  }
+
+  .pv {
+    padding: 10px;
+    border-radius: 20px;
+    background: var(--gray);
+  }
+
+  .pv-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    height: 250px;
+    padding: 52px 32px 24px;
+    position: relative;
+    border-radius: 12px;
+    background: var(--bg);
+  }
+
+  /* YouTube's top bar: the menu, the logo, the account. */
+  .pv-bar {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pv-bar i {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--gray-raised);
+  }
+
+  .pv-bar i:nth-child(1) { width: 14px; }
+  .pv-bar i:nth-child(2) { width: 52px; }
+  .pv-bar i:nth-child(3) { width: 18px; height: 18px; margin-left: auto; border-radius: 50%; }
+
+  .ghost {
+    border: 1.5px dashed var(--gray-raised);
+    border-radius: 20px;
+  }
+
+  .ghost.stats {
+    width: 150px;
+    height: 24px;
+  }
+
+  .ghost.act {
+    width: 100%;
+    height: 44px;
+    border-radius: 22px;
+  }
+
+  .ghost.night {
+    width: 100%;
+    height: 10px;
+  }
+
+  .pv-stats {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .pv-stat {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .pv-glass {
+    position: relative;
+    width: 15px;
+    height: 19px;
+    overflow: hidden;
+    border: 1.5px solid var(--muted);
+    border-top: 0;
+    border-radius: 2px 2px 5px 5px;
+  }
+
+  .pv-glass::after {
+    content: "";
+    position: absolute;
+    inset: 35% 0 0;
+    background: var(--blue);
+  }
+
+  .pv-card {
+    width: 13px;
+    height: 17px;
+    border-radius: 3px;
+    background: var(--gold);
+  }
+
+  .pv-acts {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .pv-reveal,
+  .pv-more,
+  .pv-search {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    border-radius: 22px;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .pv-reveal {
+    flex: 1;
+    background: var(--gold);
+    color: var(--gold-fg);
+  }
+
+  .pv-more {
+    padding: 0 18px;
+    background: var(--gray);
+  }
+
+  .pv-search {
+    flex: 1;
+    justify-content: flex-start;
+    padding: 0 18px;
+    border: 1px solid var(--gray-raised);
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .pv-night {
+    width: 100%;
+  }
+
+  .pv-night .strip {
+    height: 10px;
+    border-radius: 5px;
+  }
+
+  .pv-night-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .pv-part {
+    animation: land 240ms ease-out;
+  }
+
+  @keyframes land {
+    from { opacity: 0; transform: scale(0.96); }
+  }
+
+  .pv-name {
+    margin: 24px 0 4px;
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 32px;
+    letter-spacing: -0.01em;
+  }
+
+  .pv-what {
+    min-height: 40px;
+    margin: 0 0 20px;
+    color: var(--muted);
+  }
+
+  .side .note {
+    margin-top: 16px;
+  }
+
+  @media (max-width: 860px) {
+    main {
+      padding: 24px 16px 48px;
+    }
+
+    .cols {
+      grid-template-columns: 1fr;
+      gap: 40px;
+      margin-top: 36px;
+    }
+
+    .side {
+      position: static;
+    }
+
+    .q + .q {
+      margin-top: 32px;
+    }
+
+    .seg button {
+      padding: 0 14px;
+    }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1 class="brand"><i class="drop"></i>drip</h1>
+  <p class="tagline">Make every drop count.</p>
+  <div class="cols">
+    <div id="questions"></div>
+    <aside class="side" id="side" aria-live="polite"></aside>
+  </div>
+</main>
+<script src="flow.js"></script>
+<script>
+  // @ts-check
+  // B, Live preview: the three questions on one page, and a drawing of the home page that fills in as they're answered.
+  (() => {
+    const { answers, ASK, HOME, DAY, NOTE, hour, h, built, strip, time, recommended } = window.Flow;
+    const questions = document.getElementById('questions');
+    const side = document.getElementById('side');
+    /** The part of the drawing that just changed, so only that part animates. */
+    let fresh = '';
+
+    /** @param {string} key @param {[string, string][]} options @param {boolean} [off] */
+    const seg = (key, options, off) => h('div', { class: 'seg', role: 'group', 'aria-label': ASK[key] },
+      ...options.map(([value, label]) => h('button', {
+        type: 'button', disabled: !!off, 'aria-pressed': String(!off && answers[key] === value),
+        onclick: () => { answers[key] = value; fresh = key; render(); },
+      }, label)));
+
+    function render() {
+      const b = built();
+      const noNight = answers.day === 'none';
+      questions.replaceChildren(
+        h('section', { class: 'q' },
+          h('h2', { class: 'q-ask' }, ASK.home),
+          seg('home', [['search', 'A search box'], ['recs', HOME.recs.label]])),
+        h('section', { class: 'q' },
+          h('h2', { class: 'q-ask' }, ASK.day),
+          seg('day', [['none', DAY.none], ['30', DAY[30]], ['60', DAY[60]], ['120', DAY[120]]]),
+          h('p', { class: 'q-hint' }, h('i', { class: 'drop' }), '1 hour is a good place to start. You can tighten it any time.')),
+        h('section', { class: `q${noNight ? ' is-off' : ''}` },
+          h('h2', { class: 'q-ask' }, ASK.night),
+          seg('night', [['no', 'No'], ['yes', 'Yes']], noNight),
+          h('p', { class: 'q-hint' }, ...(noNight ? ['Stopping at night needs a daily limit.']
+            : answers.night === 'yes' ? ['from', time('from', render), 'to', time('to', render)] : []))),
+        h('p', { class: 'recommended' },
+          h('button', { class: 'linkish', type: 'button', onclick: () => { recommended(); fresh = 'all'; render(); } }, 'Use the recommended setup')));
+
+      const part = (/** @type {string} */ key) => `pv-part${fresh === key || fresh === 'all' ? '' : ' is-still'}`;
+      const still = (/** @type {HTMLElement} */ el, /** @type {string} */ key) => {
+        if (fresh !== key && fresh !== 'all') el.style.animation = 'none';
+        return el;
+      };
+      const stats = !answers.day ? h('div', { class: 'ghost stats' })
+        : b.limited && still(h('div', { class: `pv-stats ${part('day')}` },
+          h('span', { class: 'pv-stat' }, h('i', { class: 'pv-glass' }), `${b.drops} drops`),
+          answers.home === 'recs' && h('span', { class: 'pv-stat' }, h('i', { class: 'pv-card' }), '10 cards')), 'day');
+      const acts = !answers.home ? h('div', { class: 'ghost act' })
+        : still(h('div', { class: `pv-acts ${part('home')}` },
+          answers.home === 'recs' ? h('span', { class: 'pv-reveal' }, 'Reveal video') : h('span', { class: 'pv-search' }, 'Search'),
+          b.limited && h('span', { class: 'pv-more' }, '+15m')), 'home');
+      const night = noNight ? null
+        : !answers.night ? h('div', { class: 'ghost night' })
+          : b.night && still(h('div', { class: `pv-night ${part('night')}` },
+            strip(true),
+            h('div', { class: 'pv-night-ends' }, h('span', null, '12am'), h('span', null, `Off ${hour(answers.from)} to ${hour(answers.to)}`), h('span', null, '12am'))), 'night');
+
+      side.replaceChildren(
+        h('div', { class: 'pv', role: 'img', 'aria-label': 'Your YouTube home page with these answers' },
+          h('div', { class: 'pv-page' }, h('div', { class: 'pv-bar' }, h('i'), h('i'), h('i')), stats, acts, night)),
+        h('h2', { class: 'pv-name' }, b.name || 'Your home page'),
+        h('p', { class: 'pv-what' }, b.name ? b.what : 'It fills in as you answer.'),
+        h('button', { class: 'btn primary', type: 'button', disabled: !b.done }, b.done ? b.go : `${b.left} to go`),
+        ...(b.done ? [h('p', { class: 'note' }, NOTE)] : []));
+      fresh = '';
+    }
+
+    fresh = 'none';
+    render();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drip welcome questions, round 2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
+<style>
+  :root { --bg: #0f0f0f; --bar: #1c1c1c; --text: #f1f1f1; --muted: #aaa; --chip: rgba(255,255,255,.1); --on: #fff; --on-fg: #0f0f0f; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; font: 13px/1.4 Roboto, Arial, sans-serif; color: var(--text); background: var(--bg); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; background: var(--bar); }
+  .round { color: var(--muted); }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .group-name { margin-right: 4px; color: var(--muted); }
+  .bar button, .bar .open { height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: var(--chip); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  .bar button[aria-pressed="true"] { background: var(--on); color: var(--on-fg); }
+  .idea { flex-basis: 100%; color: var(--muted); }
+  iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+  :focus-visible { outline: 2px solid #3ea6ff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="round">Round 2, shorter text</span>
+  <div class="group">
+    <button type="button" data-v="a">A, One at a time</button>
+    <button type="button" data-v="b">B, Live preview</button>
+    <button type="button" data-v="c">C, In a sentence</button>
+  </div>
+  <div class="group"><span class="group-name">Start from</span>
+    <button type="button" data-s="new">Nothing answered</button>
+    <button type="button" data-s="full">Full drip, stops at night</button>
+    <button type="button" data-s="quiet">Quiet</button>
+  </div>
+  <div class="group">
+    <button type="button" data-t="dark">Dark</button>
+    <button type="button" data-t="light">Light</button>
+  </div>
+  <a class="open" id="open" target="_blank" rel="noopener">Open alone</a>
+  <div class="idea" id="idea"></div>
+</div>
+<iframe id="frame" title="Mockup"></iframe>
+<script>
+  const V = {
+    a: ['a.html', 'One question owns the screen, with a small picture beside each answer. Picking one moves on. The last screen names the mode and lists the three answers, each with Change.'],
+    b: ['b.html', 'All three questions on one page. Beside them, a drawing of your home page fills in as you answer, and the button counts what is left.'],
+    c: ['c.html', 'The setup is three sentences. You finish each one by picking a phrase, and the finished sentences are the summary.'],
+  };
+  const S = { new: '', full: '&home=recs&day=60&night=yes', quiet: '&home=search&day=none' };
+  const st = { v: 'a', s: 'new', t: 'dark' };
+  try { Object.assign(st, JSON.parse(sessionStorage.getItem('welcomeq1') || '{}')); } catch {}
+  function go() {
+    const [file, idea] = V[st.v];
+    const url = `${file}?t=${st.t}${S[st.s]}`;
+    document.getElementById('frame').src = url;
+    document.getElementById('open').href = url;
+    document.getElementById('idea').textContent = idea;
+    for (const b of document.querySelectorAll('.bar button')) {
+      const d = b.dataset;
+      b.setAttribute('aria-pressed', String(d.v === st.v || d.s === st.s || d.t === st.t));
+    }
+    try { sessionStorage.setItem('welcomeq1', JSON.stringify(st)); } catch {}
+  }
+  for (const b of document.querySelectorAll('.bar button')) {
+    b.addEventListener('click', () => { Object.assign(st, b.dataset); go(); });
+  }
+  go();
+</script>
+</body>
+</html>
