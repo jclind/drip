@@ -1,6 +1,6 @@
 // @ts-check
-// The page drip opens once, when it's installed (DESIGN.md, "Welcome page"). It's two screens: the mode choice, then a
-// tour of the mix picked. The tour runs working copies of drip's screens on a throwaway state, through the real rules in
+// The page drip opens once, when it's installed (DESIGN.md, "Welcome page"). Three questions set the mode, a result names
+// it, then a tour shows the mix. The tour runs working copies of drip's screens on a throwaway state, through the real rules in
 // state.js and drip.css's styles. It never sends a change to the worker. The markup copies home.js's stats, actions,
 // and card, and watch.js's lock and pill, so a change to those screens needs the same change here.
 
@@ -46,180 +46,265 @@
   const sample = (id) => SAMPLES.find((v) => v.id === id) || SAMPLES[0];
 
   /**
-   * The numbers on the page and in the tour are the defaults, never the saved settings. The page opens on install, when
-   * the two are the same, and a reopened tab after testing showed the test numbers (Jesse, 2026-10-12).
-   */
-  const settings = Drip.DEFAULT_SETTINGS;
-  /** The tour's own state. Every button in the tour changes this and nothing else. */
-  /**
-   * The mode parts picked on this page (Q29). Full drip to start, as design J picked it; a saved mix replaces it once the
-   * worker answers. The hero, the tour, and the tour's own state all follow it.
+   * The mode parts the answers build (Q29). Full drip until the questions are answered, which is also what a new install
+   * has. The tour and its own state follow them.
    * @type {{searchCap: boolean, cards: 'off' | 'unlimited' | 'limited', clock: boolean, stash: boolean}}
    */
   let parts = { ...Drip.MODES.full };
-  /** Customize's bell switch (Q16). Not a mode part, so a mode pick leaves it alone. */
-  let hideBell = settings.hideBell;
-  /** Customize's Shorts switch (Q2). Not a mode part either. */
-  let hideShorts = settings.hideShorts;
+  /** The bell row in the tour's last step reads the saved setting, which only Settings changes (Q16). */
+  let hideBell = Drip.DEFAULT_SETTINGS.hideBell;
+  /**
+   * Drops a day in the tour: the day answer's, so "1 hour" shows 4 and "2 hours" 8 (WELCOME-QUESTIONS-PLAN.md C6). Every
+   * other number in the tour is the default, never the saved settings (Jesse, 2026-10-12).
+   */
+  let tourDrops = Drip.DEFAULT_SETTINGS.watchTokensPerDay;
+  /** The tour's own state. Every button in the tour changes this and nothing else. */
   const sand = freshState();
 
   function freshState() {
     const state = Drip.initialState(Date.now());
-    Object.assign(state.settings, settings, parts);
-    state.tokens = { watch: settings.watchTokensPerDay, rec: settings.recTokensPerDay };
+    // Dry hours stay off here, so a tour opened at night doesn't lock (C6).
+    Object.assign(state.settings, Drip.DEFAULT_SETTINGS, parts, { watchTokensPerDay: tourDrops });
+    state.tokens = { watch: tourDrops, rec: Drip.DEFAULT_SETTINGS.recTokensPerDay };
     return state;
   }
 
-  // The mode (Q29, DESIGN.md "Modes"), design J: a list lightest first, each row with a small picture of its home page.
-  // Full drip is picked to start, with a "Recommended" tag, and its picture is the only one in color until another row is
-  // picked. Customize on the picked row opens a switch per part, each named for what it does. A pick saves at once, and
-  // the hero and the tour below follow it.
+  // The questions (Q29 since 2026-12-05, design A, WELCOME-QUESTIONS-PLAN.md). One question per screen with nothing
+  // picked ahead of time, then a result that names the mode and lists the answers, each with Change. state.js's
+  // welcomeChanges turns the answers into settings. Nothing saves until the last question is answered (C2); after that
+  // each change sends only what it moved.
 
-  const hourDaily = Drip.formatMinutes(settings.watchTokensPerDay * settings.minutesPerToken * 60);
-  /** @type {{name: 'quiet' | 'curated' | 'full', label: string, what: string, mini: string}[]} */
-  const MODE_ROWS = [
-    { name: 'quiet', label: 'Quiet', what: "Hides YouTube's feeds. Search is all that's left.",
-      mini: '<span class="m-search"></span>' },
-    { name: 'curated', label: 'Curated', what: 'New videos come one at a time, as many as you want.',
-      mini: '<span class="m-btns"><span class="m-btn gold"></span></span><span class="m-line"></span><span class="m-line"></span><span class="m-line"></span>' },
-    { name: 'full', label: 'Full drip', what: `${hourDaily} of watching and ${settings.recTokensPerDay} new videos a day. The video stops when the time runs out.`,
-      mini: '<span class="m-stats"><span class="m-glass"></span><span class="m-num"></span><span class="m-pip is-drop"></span><span class="m-pip is-card"></span></span><span class="m-btns"><span class="m-btn"></span><span class="m-btn gold"></span></span><span class="m-line"></span><span class="m-line"></span>' },
-  ];
-  /** @type {{key: 'feeds' | 'searchCap' | 'cards' | 'clock' | 'stash' | 'hideBell' | 'hideShorts', label: string, how: () => string}[]} */
-  const OPTS = [
-    { key: 'feeds', label: "Hide YouTube's feeds", how: () => 'Home, Subscriptions, the sidebar, end screens, and autoplay. Always on.' },
-    { key: 'searchCap', label: 'Stop search at 10 results', how: () => 'A button loads 10 more.' },
-    { key: 'cards', label: 'Reveal one video at a time', how: cardsHow },
-    { key: 'clock', label: 'Limit watch time', how: () => `${hourDaily} a day, in ${Drip.formatMinutes(settings.minutesPerToken * 60)} drops. The video stops when it runs out.` },
-    { key: 'stash', label: 'Stash videos for later', how: () => `Up to ${settings.stashMax}, from search and watch pages.` },
-    { key: 'hideBell', label: 'Hide the notification bell', how: () => 'The same in every mode.' },
-    { key: 'hideShorts', label: 'Hide Shorts', how: () => 'Off shows Shorts in search and on channels. They still open as regular videos.' },
-  ];
+  const ASK = {
+    home: 'What should replace the home feed?',
+    day: 'How much YouTube a day feels right?',
+    night: 'Should YouTube stop at night?',
+  };
+  const SUB = { home: '', day: 'When the time runs out, the video stops.', night: 'Videos stop during those hours.' };
+  const HOME = {
+    search: { label: 'Just a search box', what: 'No recommendations.' },
+    recs: { label: 'One recommendation at a time', what: 'Watch it, save it, or pass.' },
+  };
+  /** @type {Record<string, string>} */
+  const DAY = { none: 'No limit', 30: '30 minutes', 60: '1 hour', 120: '2 hours' };
+  const NAMES = { quiet: 'Quiet', curated: 'Curated', full: 'Full drip' };
+  /** "Use the recommended setup": today's defaults, which read as recommendations, 1 hour, and no stop. */
+  const RECOMMENDED = Drip.welcomeAnswers(Drip.DEFAULT_SETTINGS);
+
+  /** @typedef {'home' | 'day' | 'night'} Question */
   /**
-   * What the cards switch gives: the cards as saved, or with it off, what turning it on would give. A mix saved in
-   * Settings can count cards without the clock, or not count them with it (Codex, 2026-10-15).
+   * The answers. Nothing is picked until the visitor picks it, and the Dry hours arrive filled in. A reloaded result or
+   * tour reads them back from the saved settings (C4).
+   * @type {any}
    */
-  function cardsHow() {
-    const counted = parts.cards === 'off' ? parts.clock : parts.cards === 'limited';
-    if (!counted) return 'As many as you want.';
-    return parts.clock ? `${settings.recTokensPerDay} a day, while watch time is limited.` : `${settings.recTokensPerDay} a day.`;
+  let answers = { home: null, day: null, night: null, from: Drip.DEFAULT_SETTINGS.dryFrom, to: Drip.DEFAULT_SETTINGS.dryTo };
+  /** The answers last sent to the worker or read back from it, so a change sends only what it moved. @type {any} */
+  let saved = null;
+  /** The saved settings, for what the answers don't hold: an amount the day question doesn't offer, cards a day. */
+  let known = Drip.DEFAULT_SETTINGS;
+  /** The question on screen, or 'done' for the result. @type {Question | 'done'} */
+  let asking = 'home';
+  /** What the last draw showed, so only a new question or the result plays the arrival, not a moved hour. */
+  let drawn = '';
+
+  const limited = () => !!answers.day && answers.day !== 'none';
+  /** The questions that apply. The night one goes with no daily limit, since Dry hours need the clock (Q32). @returns {Question[]} */
+  const questions = () => (answers.day === 'none' ? ['home', 'day'] : ['home', 'day', 'night']);
+  const firstOpen = () => questions().find((q) => !answers[q]) || 'done';
+  const nightOn = () => limited() && answers.night === 'yes' && answers.from !== answers.to;
+
+  /** "11pm", shorter than Settings' "11:00pm" (C7). @param {number} hr */
+  const shortHour = (hr) => `${hr % 12 || 12}${hr < 12 ? 'am' : 'pm'}`;
+  /** Drops a day for the day answer, or the default for an amount the question doesn't offer (C6). */
+  const answerDrops = () => Number(answers.day) / 15 || Drip.DEFAULT_SETTINGS.watchTokensPerDay;
+
+  function partsOf() {
+    const c = Drip.welcomeChanges(answers) || Drip.MODES.full;
+    return { searchCap: c.searchCap, cards: c.cards, clock: c.clock, stash: c.stash };
   }
 
-  /** The row picked, which a switched part leaves picked with a "Changed" tag. */
-  let modeBase = /** @type {'quiet' | 'curated' | 'full'} */ ('full');
-  let customizing = false;
+  /** The name, the line under it, and the tour button's words. A search box with a limit is a mix with no mode. */
+  function built() {
+    const mode = /** @type {'quiet' | 'curated' | 'full' | null} */ (Drip.modeOf(parts));
+    return {
+      name: mode ? NAMES[mode] : 'Quiet with a daily limit',
+      what: mode === 'full' ? `You can reveal ${known.recTokensPerDay} videos a day.` : mode === 'curated' ? 'Reveal as many as you want.' : '',
+      go: mode ? `See how ${NAMES[mode]} works` : 'See how it works',
+    };
+  }
 
-  /** @param {string} [focus] What keyboard focus goes back to after the redraw: a row's mode, a part, or 'customize'. */
-  function drawLadder(focus) {
-    const rows = MODE_ROWS.map((row) => {
-      const picked = row.name === modeBase;
-      const el = h('div', {
-        class: 'rung', role: 'radio', tabindex: picked ? '0' : '-1', 'aria-checked': String(picked), 'data-mode': row.name,
-        // A click in Customize's switches or their text isn't a pick, or it would put the preset back over the mix.
-        onclick: (/** @type {MouseEvent} */ e) => { if (!/** @type {Element} */ (e.target).closest('button, .opts')) pickMode(row.name); },
-        onkeydown: (/** @type {KeyboardEvent} */ e) => {
-          if (e.target !== el) return;
-          const i = MODE_ROWS.indexOf(row);
-          const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
-          if (step) {
-            e.preventDefault();
-            pickMode(MODE_ROWS[(i + step + MODE_ROWS.length) % MODE_ROWS.length].name, true);
-          } else if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            pickMode(row.name, true);
-          }
-        },
-      },
-      h('span', { class: 'dot', 'aria-hidden': 'true' }),
-      h('span', { class: 'rung-name' }, row.label,
-        row.name === 'full' && h('span', { class: 'rec-tag' }, icon('drop', 'drip-token-drop'), 'Recommended'),
-        picked && Drip.modeOf(parts) !== row.name && h('span', { class: 'custom-tag' }, 'Changed')),
-      h('span', { class: 'rung-what' }, row.what));
-      const mini = h('div', { class: 'mini', 'aria-hidden': 'true' });
-      mini.innerHTML = row.mini;
-      el.insertBefore(mini, el.children[2]);
-      if (picked) {
-        el.append(h('button', {
-          type: 'button', class: 'linkish cz', 'data-k': 'customize', 'aria-expanded': String(customizing),
-          onclick: () => { customizing = !customizing; drawLadder('customize'); },
-        }, customizing ? 'Hide' : 'Customize'));
-        if (customizing) {
-          el.append(h('div', { class: 'opts' }, ...OPTS.map((o) => {
-            const on = o.key === 'feeds' || (o.key === 'hideBell' ? hideBell : o.key === 'hideShorts' ? hideShorts : o.key === 'cards' ? parts.cards !== 'off' : parts[o.key]);
-            return h('div', { class: 'opt' },
-              h('div', { class: 'opt-text' }, o.label, h('div', { class: 'opt-sub' }, o.how())),
-              h('button', {
-                type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': o.label, 'data-k': o.key,
-                disabled: o.key === 'feeds', onclick: () => switchPart(o.key),
-              }));
-          })));
-        }
+  /** Sends what the answers moved since the last save. Nothing while a question that applies is open. */
+  function save() {
+    const changes = Drip.welcomeChangesSince(saved, answers);
+    if (!changes) return;
+    saved = { ...answers };
+    if (Object.keys(changes).length) chrome.runtime.sendMessage({ type: 'updateSettings', changes }).catch(() => {});
+  }
+
+  /** @param {Question | 'done'} to */
+  function moveTo(to) {
+    asking = to;
+    if (to === 'done') {
+      save();
+      // The result keeps its place across a reload. The questions before it don't, since nothing was saved yet (C3).
+      history.replaceState(history.state, '', `${location.pathname}${location.search}#done`);
+    }
+    render();
+    window.scrollTo(0, 0);
+    $('askTitle').focus({ preventScroll: true });
+  }
+
+  /** @param {number} i The question the link sits under. Answers before it stay. */
+  function useRecommended(i) {
+    const keep = questions().slice(0, i);
+    for (const key of /** @type {Question[]} */ (['home', 'day', 'night'])) {
+      if (!keep.includes(key) || !answers[key]) answers[key] = RECOMMENDED[key];
+    }
+    moveTo('done');
+  }
+
+  /** @param {number} n */
+  const drops = (n) => h('span', { class: 'drops', 'aria-hidden': 'true' }, ...Array.from({ length: n }, () => icon('drop', 'drip-token-drop')));
+
+  /** A day as a strip, midnight to midnight, with the Dry hours filled. @param {boolean} on @param {any} [a] */
+  function strip(on, a = answers) {
+    const el = h('span', { class: 'strip', 'aria-hidden': 'true' });
+    if (on && a.from !== a.to) {
+      const stops = [];
+      for (let hr = 0; hr < 24; hr++) {
+        const dry = a.from < a.to ? hr >= a.from && hr < a.to : hr >= a.from || hr < a.to;
+        stops.push(`${dry ? 'var(--night)' : 'var(--day)'} ${(hr / 24) * 100}% ${((hr + 1) / 24) * 100}%`);
       }
-      return el;
-    });
-    $('ladder').replaceChildren(...rows);
-    if (focus) /** @type {HTMLElement | null} */ ($('ladder').querySelector(`[data-k="${focus}"], [data-mode="${focus}"]`))?.focus();
+      el.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+    }
+    return el;
   }
 
-  /** @param {'quiet' | 'curated' | 'full'} name @param {boolean} [keyboard] */
-  function pickMode(name, keyboard = false) {
-    if (name === modeBase && Drip.modeOf(parts) === name) return;
-    modeBase = name;
-    parts = { ...Drip.MODES[name] };
-    customizing = false;
-    applyParts(keyboard ? name : undefined);
+  /** A small drawing of the home page the answers build. Part answers draw one part alone. @param {any} a */
+  function mini(a) {
+    const lim = !!a.day && a.day !== 'none';
+    return h('span', { class: 'mini', 'aria-hidden': 'true' },
+      lim && h('span', { class: 'm-stats' }, h('i', { class: 'm-glass' }), ...Array.from({ length: Math.min(8, answerDrops()) }, () => icon('drop', 'drip-token-drop'))),
+      a.home === 'recs' && h('span', { class: 'm-btns' }, h('i', { class: 'm-btn gold' }), lim && h('i', { class: 'm-btn' })),
+      a.home === 'search' && h('i', { class: 'm-search' }),
+      lim && a.night === 'yes' && strip(true, a));
   }
 
   /**
-   * Customize's switches. The one cards switch counts cards while watch time is limited and leaves them unlimited
-   * otherwise, so it needs no count of its own (DESIGN.md "Modes").
-   * @param {'feeds' | 'searchCap' | 'cards' | 'clock' | 'stash' | 'hideBell' | 'hideShorts'} key
+   * One answer. Picking it moves to the next open question, or to the result once every question that applies has one.
+   * @param {Question} key @param {string} value @param {(Node | string)[]} name @param {string} what @param {Node | null} pic
    */
-  function switchPart(key) {
-    if (key === 'feeds') return;
-    if (key === 'hideBell') {
-      hideBell = !hideBell;
-      chrome.runtime.sendMessage({ type: 'updateSettings', changes: { hideBell } }).catch(() => {});
-      drawLadder(key);
-      retour();
-      return;
-    }
-    if (key === 'hideShorts') {
-      hideShorts = !hideShorts;
-      chrome.runtime.sendMessage({ type: 'updateSettings', changes: { hideShorts } }).catch(() => {});
-      drawLadder(key);
-      return;
-    }
-    if (key === 'cards') parts.cards = parts.cards === 'off' ? (parts.clock ? 'limited' : 'unlimited') : 'off';
-    else {
-      parts[key] = !parts[key];
-      if (key === 'clock' && parts.cards !== 'off') parts.cards = parts.clock ? 'limited' : 'unlimited';
-    }
-    applyParts(key);
+  function answerRow(key, value, name, what, pic) {
+    return h('button', {
+      class: 'ans', type: 'button', 'aria-pressed': String(answers[key] === value), 'data-answer': `${key}-${value}`,
+      onclick: () => {
+        answers[key] = value;
+        moveTo(firstOpen());
+      },
+    }, h('span', {}, h('span', { class: 'ans-name' }, ...name), what ? h('span', { class: 'ans-what' }, what) : null), pic);
   }
 
-  /** Saves the mix, then redraws the list, the hero, and the tour from its first step. @param {string} [focus] */
-  function applyParts(focus) {
-    chrome.runtime.sendMessage({ type: 'updateSettings', changes: { ...parts } }).catch(() => {});
-    drawLadder(focus);
-    retour();
+  /** @param {Question} q */
+  function question(q) {
+    const i = questions().indexOf(q);
+    const rows = {
+      home: () => [
+        answerRow('home', 'search', [HOME.search.label], HOME.search.what, mini({ home: 'search' })),
+        answerRow('home', 'recs', [HOME.recs.label], HOME.recs.what, mini({ home: 'recs' })),
+      ],
+      day: () => [
+        answerRow('day', 'none', [DAY.none], '', null),
+        answerRow('day', '30', [DAY[30]], '', drops(2)),
+        answerRow('day', '60', [DAY[60], h('span', { class: 'rec-tag' }, icon('drop', 'drip-token-drop'), 'Recommended')], '', drops(4)),
+        answerRow('day', '120', [DAY[120]], '', drops(8)),
+      ],
+      night: () => [
+        answerRow('night', 'no', ['No'], '', strip(false)),
+        answerRow('night', 'yes', [`Yes, from ${shortHour(answers.from)} to ${shortHour(answers.to)}`], 'Any hours work, a workday too. You pick them next.', strip(true)),
+      ],
+    };
+    return [
+      h('h2', { class: 'ask-title', id: 'askTitle', tabindex: '-1' }, ASK[q]),
+      SUB[q] ? h('p', { class: 'ask-sub' }, SUB[q]) : null,
+      h('div', { class: 'answers', role: 'group', 'aria-labelledby': 'askTitle' }, ...rows[q]()),
+      h('div', { class: 'ask-under' },
+        i > 0 ? h('button', { class: 'tour-btn', id: 'askBack', type: 'button', onclick: () => moveTo(questions()[i - 1]) }, 'Back') : h('span'),
+        h('button', { class: 'linkish', id: 'useRecommended', type: 'button', onclick: () => useRecommended(i) }, 'Use the recommended setup')),
+    ];
   }
 
-  /** The tour for the current mix, from step n. It starts over on its own fresh state. @param {number} [n] */
+  /**
+   * An hour picker. It leaves out the other picker's hour, since the same start and end is no Dry hours (C7).
+   * @param {'from' | 'to'} key
+   */
+  function picker(key) {
+    const other = key === 'from' ? answers.to : answers.from;
+    const select = /** @type {HTMLSelectElement} */ (h('select', {
+      class: 'picker', 'data-k': key, 'aria-label': key === 'from' ? 'Stops at' : 'Starts again at',
+      onchange: () => {
+        answers[key] = Number(select.value);
+        save();
+        render(key);
+      },
+    }, ...Array.from({ length: 24 }, (_, hr) => hr).filter((hr) => hr !== other)
+      .map((hr) => h('option', { value: String(hr), selected: hr === answers[key] }, shortHour(hr)))));
+    return h('span', { class: 'picker-wrap' }, select, icon('chevron-down'));
+  }
+
+  function result() {
+    const b = built();
+    /** A word and its picker, which wrap to the next line together. @param {string} word @param {Node} pick */
+    const pair = (word, pick) => h('span', { class: 'row-pair' }, word, pick);
+    /** @param {string} label @param {Question} q @param {(Node | string)[]} val */
+    const line = (label, q, ...val) => h('li', { class: 'row' },
+      h('span', { class: 'row-label' }, label),
+      h('span', { class: 'row-val' }, ...val),
+      h('button', { class: 'linkish', type: 'button', 'data-change': q, 'aria-label': `Change ${label}`, onclick: () => moveTo(q) }, 'Change'));
+    const day = answers.day === 'other' ? Drip.formatMinutes(known.watchTokensPerDay * known.minutesPerToken * 60) : DAY[answers.day];
+    return [
+      h('div', { class: 'done-head' },
+        h('div', {}, h('h2', { class: 'ask-title', id: 'askTitle', tabindex: '-1' }, `That's ${b.name}.`), b.what ? h('p', { class: 'ask-sub' }, b.what) : null),
+        mini(answers)),
+      h('ul', { class: 'rows' },
+        line('Home', 'home', HOME[/** @type {'search' | 'recs'} */ (answers.home)].label),
+        line('A day', 'day', day),
+        limited() && line('Dry hours', 'night', ...(nightOn() ? [pair('Stops from', picker('from')), pair('to', picker('to'))] : ['No stop']))),
+      h('p', { class: 'ask-note' }, 'You can change any of this in Settings.'),
+      h('button', { class: 'tour-btn is-primary', id: 'toTour', type: 'button', onclick: toTour }, b.go, icon('arrow-right')),
+    ];
+  }
+
+  /** Draws the question on screen or the result. @param {string} [focus] A picker to keep focus on after the redraw. */
+  function render(focus) {
+    parts = partsOf();
+    const qs = questions();
+    const progress = $('progress');
+    progress.replaceChildren(...qs.map((q) => icon('drop', `drip-token-drop${answers[q] ? ' is-on' : ''}`)));
+    progress.setAttribute('aria-label', asking === 'done' ? 'All answered' : `Question ${qs.indexOf(asking) + 1} of ${qs.length}`);
+    const body = h('div', { class: `ask-body${asking === drawn ? '' : ' arrive'}${asking === 'done' ? ' is-done' : ''}` },
+      ...(asking === 'done' ? result() : question(asking)));
+    drawn = asking;
+    $('ask').replaceChildren(body);
+    if (focus) /** @type {HTMLElement | null} */ ($('ask').querySelector(`[data-k="${focus}"]`))?.focus();
+  }
+
+  /** The tour for the answers, from step n. It starts over on its own fresh state. @param {number} [n] */
   function retour(n = 0) {
+    parts = partsOf();
+    tourDrops = limited() ? answerDrops() : Drip.DEFAULT_SETTINGS.watchTokensPerDay;
     Object.assign(sand, freshState());
     coach.reset();
     lastCardId = '';
-    const mode = Drip.modeOf(parts);
-    $('tourTitle').textContent = `How ${mode ? MODE_ROWS.find((r) => r.name === mode)?.label : 'your mix'} works`;
+    const mode = /** @type {'quiet' | 'curated' | 'full' | null} */ (Drip.modeOf(parts));
+    $('tourTitle').textContent = `How ${mode ? NAMES[mode] : 'your mix'} works`;
     STEPS = ALL_STEPS.filter((s) => s.needs());
     go(n);
   }
 
-  // The two screens. The hash keeps the screen and the step across a reload: none on the choice, #tour-2 on the tour's
-  // second step. Next pushes the tour onto the history, so the browser's Back goes to the choice too.
+  // The screens. The hash keeps the place across a reload: none on the questions, #done on the result, and #tour-2 on
+  // the tour's second step. The result's button pushes the tour onto the history, so the browser's Back goes to the
+  // result too.
 
-  /** The tour step in the hash, counted from 0, or -1 on the choice. */
+  /** The tour step in the hash, counted from 0, or -1 off the tour. */
   function hashStep() {
     const m = /^#tour(?:-(\d+))?$/.exec(location.hash);
     return m ? Math.max(0, Number(m[1] || 1) - 1) : -1;
@@ -230,36 +315,39 @@
     const n = hashStep();
     const touring = n >= 0;
     const switched = touring === $('tour').hidden;
-    $('choose').hidden = touring;
+    $('ask').hidden = touring;
+    $('progress').hidden = touring;
     $('tour').hidden = !touring;
+    // Open YouTube and Settings wait for the tour, as the mockup has it (C10).
+    $('foot').hidden = !touring;
     if (touring && n !== step) go(n);
     if (!switched) return;
+    if (!touring) render();
     window.scrollTo(0, 0);
     // Focus goes to the new screen, so a screen reader starts there.
-    const to = touring ? $('tourTitle') : /** @type {HTMLElement | null} */ ($('ladder').querySelector('[aria-checked="true"]'));
-    to?.focus({ preventScroll: true });
+    (touring ? $('tourTitle') : $('askTitle')).focus({ preventScroll: true });
   }
 
-  /** The tour's own history entry, which Next pushed, so going back pops it instead of leaving it as a Forward. */
+  /** The tour's own history entry, which the result pushed, so going back pops it instead of leaving it as a Forward. */
   const PUSHED = 'drip-tour';
 
-  function toChoice() {
+  function toResult() {
     if (history.state === PUSHED) {
       history.back();
     } else {
-      history.replaceState(null, '', location.pathname + location.search);
+      history.replaceState(null, '', `${location.pathname}${location.search}#done`);
       showScreen();
     }
   }
 
-  $('modesNext').append('Next', icon('arrow-right'));
-  $('modesNext').addEventListener('click', () => {
+  function toTour() {
     retour(0);
     // The whole path, since a bare hash resolves against a <base>, which dev/page.html sets.
     history.pushState(PUSHED, '', `${location.pathname}${location.search}#tour-1`);
     showScreen();
-  });
-  $('changeMode').addEventListener('click', toChoice);
+  }
+
+  $('changeMode').addEventListener('click', toResult);
   window.addEventListener('hashchange', showScreen);
   window.addEventListener('popstate', showScreen);
 
@@ -380,7 +468,7 @@
 
   $('back').addEventListener('click', () => {
     if (coach.back()) return;
-    if (step === 0) toChoice();
+    if (step === 0) toResult();
     else {
       backing = true;
       go(step - 1);
@@ -1423,26 +1511,29 @@
     return undefined;
   }
 
-  drawLadder();
+  // A reload on the result or the tour shows the defaults until the worker answers with what's saved.
+  if (location.hash) {
+    answers = { ...RECOMMENDED };
+    asking = 'done';
+  }
+  render();
   // The screen shows before the step draws, since a hidden stage measures 0. A reload on the lock step gave the water
   // no depth, so +15m and Done for now drained it from nowhere. With step set first, showScreen leaves the drawing to
   // retour.
   step = Math.max(0, hashStep());
   showScreen();
   retour(step);
-  // A reopened page shows the mode that's saved. A new install has the defaults, which are Full drip.
+  // A reloaded result or tour shows what's saved, read the way Settings reads it, waiting changes included. A new visit
+  // asks again with nothing picked.
   chrome.runtime.sendMessage({ type: 'get' }).then((/** @type {any} */ res) => {
-    const saved = res && res.state && res.state.settings;
-    if (!saved) return;
-    const next = { searchCap: saved.searchCap, cards: saved.cards, clock: saved.clock, stash: saved.stash };
-    const bell = saved.hideBell !== false;
-    const shorts = saved.hideShorts !== false;
-    if (Drip.modeOf(next) === Drip.modeOf(parts) && Drip.modeOf(parts) && bell === hideBell && shorts === hideShorts) return;
-    hideBell = bell;
-    hideShorts = shorts;
-    parts = next;
-    modeBase = Drip.modeOf(next) || 'full';
-    drawLadder();
+    const state = res && res.state;
+    if (!state || !state.settings) return;
+    known = Drip.planned(state);
+    hideBell = known.hideBell !== false;
+    if (!location.hash || saved) return;
+    answers = Drip.welcomeAnswers(known);
+    saved = { ...answers };
+    render();
     retour(Math.max(0, hashStep()));
   }, () => {});
 })();

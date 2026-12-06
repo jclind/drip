@@ -1,0 +1,19 @@
+{
+  "root": ".",
+  "widths": [1440, 390],
+  "scheme": "both",
+  "screens": [
+    { "name": "welcome-q1", "path": "/dev/page.html?page=welcome", "wait": "!!document.querySelector('#askTitle')",
+      "states": [
+        { "name": "q2", "steps": [ { "click": "[data-answer=\"home-recs\"]" } ] },
+        { "name": "q3", "steps": [ { "click": "[data-answer=\"home-recs\"]" }, { "click": "[data-answer=\"day-60\"]" } ] },
+        { "name": "full-night", "steps": [ { "click": "[data-answer=\"home-recs\"]" }, { "click": "[data-answer=\"day-60\"]" }, { "click": "[data-answer=\"night-yes\"]" } ] },
+        { "name": "quiet-limit-night", "steps": [ { "click": "[data-answer=\"home-search\"]" }, { "click": "[data-answer=\"day-120\"]" }, { "click": "[data-answer=\"night-yes\"]" } ] },
+        { "name": "quiet", "steps": [ { "click": "[data-answer=\"home-search\"]" }, { "click": "[data-answer=\"day-none\"]" } ] },
+        { "name": "curated", "steps": [ { "click": "[data-answer=\"home-recs\"]" }, { "click": "[data-answer=\"day-none\"]" } ] },
+        { "name": "change-day", "steps": [ { "click": "#useRecommended" }, { "click": "[data-change=\"day\"]" } ] }
+      ] },
+    { "name": "welcome-done", "path": "/dev/page.html?page=welcome&mode=full#done", "wait": "!!document.querySelector('.rows')" },
+    { "name": "welcome-tour-1", "path": "/dev/page.html?page=welcome&mode=full#tour-1", "wait": "!!document.querySelector('#stage .drip-stats')" }
+  ]
+}

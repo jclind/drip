@@ -9,7 +9,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
-/** @type {{name: string, path: string, scheme: 'dark' | 'light'}[]} */
+/** @type {{name: string, path: string, scheme: 'dark' | 'light', clicks?: string[]}[]} A screen's clicks run in order once it loads. */
 const SCREENS = [
   { name: 'home-empty-dark', path: '/dev/home.html?scenario=empty&theme=dark', scheme: 'dark' },
   { name: 'home-empty-light', path: '/dev/home.html?scenario=empty&theme=light', scheme: 'light' },
@@ -19,11 +19,16 @@ const SCREENS = [
   { name: 'home-out-dark', path: '/dev/home.html?scenario=out&theme=dark', scheme: 'dark' },
   { name: 'home-signed-out-dark', path: '/dev/home.html?scenario=empty&feed=signed-out&theme=dark', scheme: 'dark' },
   { name: 'home-curated-dark', path: '/dev/home.html?scenario=empty&mode=curated&theme=dark', scheme: 'dark' },
-  { name: 'welcome-choice-dark', path: '/dev/page.html?page=welcome', scheme: 'dark' },
+  // The welcome questions (Q29). A result or tour opened by its hash reads the mode the harness saved.
+  { name: 'welcome-q1-dark', path: '/dev/page.html?page=welcome', scheme: 'dark' },
+  { name: 'welcome-q2-dark', path: '/dev/page.html?page=welcome', scheme: 'dark', clicks: ['[data-answer="home-recs"]'] },
+  { name: 'welcome-q3-dark', path: '/dev/page.html?page=welcome', scheme: 'dark', clicks: ['[data-answer="home-recs"]', '[data-answer="day-60"]'] },
+  { name: 'welcome-done-dark', path: '/dev/page.html?page=welcome&mode=full#done', scheme: 'dark' },
   ...Array.from({ length: 5 }, (_, i) => ({
     name: `welcome-tour-${i + 1}-dark`, path: `/dev/page.html?page=welcome&mode=full#tour-${i + 1}`, scheme: /** @type {const} */ ('dark'),
   })),
-  { name: 'welcome-choice-light', path: '/dev/page.html?page=welcome', scheme: 'light' },
+  { name: 'welcome-q1-light', path: '/dev/page.html?page=welcome', scheme: 'light' },
+  { name: 'welcome-done-light', path: '/dev/page.html?page=welcome&mode=full#done', scheme: 'light' },
   { name: 'options-dark', path: '/dev/page.html?page=options&mode=full', scheme: 'dark' },
   { name: 'options-light', path: '/dev/page.html?page=options&mode=full', scheme: 'light' },
   { name: 'popup-dark', path: '/dev/page.html?page=popup&mode=full', scheme: 'dark' },
@@ -177,6 +182,12 @@ async function main() {
           throw new Error('Page did not load in 30 seconds');
         }
         await evaluate('document.fonts.ready.then(() => true)');
+        for (const selector of screen.clicks || []) {
+          await until('!document.getAnimations().some((animation) => animation.playState === "running")', 6000);
+          if (!await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el?.click(); return !!el; })()`)) {
+            throw new Error(`Nothing to click at ${selector}`);
+          }
+        }
         await until('!document.getAnimations().some((animation) => animation.playState === "running")', 6000);
         await sleep(300);
         if (loadError) throw new Error(loadError);
