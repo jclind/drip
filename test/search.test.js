@@ -200,9 +200,9 @@ function parse(html) {
   return holder.children[0];
 }
 
-/** The captured search row. @param {(row: string) => string} [edit] */
-function searchRow(edit = (html) => html) {
-  return parse(edit(fs.readFileSync(path.join(__dirname, 'fixtures', 'youtube-search-row.html'), 'utf8')));
+/** The captured search row. @param {(row: string) => string} [edit] @param {string} [file] Another captured row. */
+function searchRow(edit = (html) => html, file = 'youtube-search-row.html') {
+  return parse(edit(fs.readFileSync(path.join(__dirname, 'fixtures', file), 'utf8')));
 }
 
 /**
@@ -325,6 +325,42 @@ test('a row whose channel name has no link saves the name once, from its text', 
   const video = await page.stash();
   assert.equal(video.channel, 'Wood and Shop');
   assert.equal(video.channelIds, undefined);
+});
+
+test('Stash on a lockup row saves its video, channel, handle, and length (2026-12-07 markup)', async () => {
+  const page = makeSearch(searchRow(undefined, 'youtube-search-lockup.html'));
+  const video = await page.stash();
+  assert.equal(video.id, '9is2SYrub3A');
+  assert.equal(video.title, 'Top Runs from Red Bull Rampage 2026');
+  // The view count is the lockup's first metadata text. It must not be read as the channel.
+  assert.equal(video.channel, 'Red Bull Bike');
+  assert.deepEqual([...video.channelIds], ['@redbullbike']);
+  assert.equal(video.length, '20:32');
+});
+
+test('a lockup row with no thumbnail length saves none, not a chapter time', async () => {
+  const page = makeSearch(searchRow((html) => html.replace(/<yt-thumbnail-bottom-overlay-view-model[\s\S]*?<\/yt-thumbnail-bottom-overlay-view-model>/, ''), 'youtube-search-lockup.html'));
+  const video = await page.stash();
+  assert.equal(video.length, '');
+});
+
+test('a playlist lockup gets no Stash button', () => {
+  const row = searchRow(undefined, 'youtube-search-playlist.html');
+  const page = makeSearch(row);
+  page.check();
+  assert.equal(row.querySelector('.drip-save'), null);
+});
+
+test('a video lockup YouTube reuses for a playlist loses its Stash button', () => {
+  const row = searchRow(undefined, 'youtube-search-lockup.html');
+  const page = makeSearch(row);
+  page.check();
+  assert.ok(row.querySelector('.drip-save'), 'the video row has a Stash button');
+  const image = row.querySelector('a.ytLockupViewModelContentImage');
+  assert.ok(image);
+  image.append(searchRow(undefined, 'youtube-search-playlist.html').querySelector('yt-collection-thumbnail-view-model'));
+  page.check();
+  assert.equal(row.querySelector('.drip-save'), null);
 });
 
 test('a channel blocked by name from a home card matches a video read from search (Q31)', async () => {
