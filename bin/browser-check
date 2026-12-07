@@ -327,7 +327,10 @@ const CHECKS = [
       const { furthest } = await watchVideo(p, 8000);
       const left = (await b.state()).watchSecondsLeft;
       const ok = furthest > 1 && left > 13 * 60 && left <= 15 * 60;
-      return { ok, detail: `after the click the video reached ${furthest.toFixed(1)}s, minutes left ${(left / 60).toFixed(1)}` };
+      const why = ok ? '' : await p.eval(`(() => { const v = document.querySelector('#movie_player video'); const mp = document.querySelector('#movie_player');
+        return ' (player: ' + JSON.stringify({ paused: v?.paused, ready: v?.readyState, t: v?.currentTime, ad: mp?.classList.contains('ad-showing'),
+          state: mp?.getPlayerState?.(), lock: ${visible('.drip-lock-panel')}, hold: document.documentElement.hasAttribute('data-drip-hold') }) + ')'; })()`).catch(() => '');
+      return { ok, detail: `after the click the video reached ${furthest.toFixed(1)}s, minutes left ${(left / 60).toFixed(1)}${why}` };
     },
   },
   {
