@@ -18,17 +18,25 @@
     results: 'ytd-search ytd-item-section-renderer #contents',
     continuation: 'ytd-search ytd-continuation-item-renderer',
     primary: 'ytd-search #primary',
-    video: 'ytd-video-renderer',
+    // On 2026-12-07 YouTube started writing some logged-out searches as lockups, the home grid's markup, in place of
+    // ytd-video-renderer. It picks per page load, so both kinds turn up, sometimes on one page. Each selector below
+    // lists the older markup first, then the lockup's.
+    video: 'ytd-video-renderer, yt-lockup-view-model',
+    // Mixes and playlists are lockups too, in both kinds of page. Their first /watch link is one video of many, so
+    // they get no Stash button.
+    collection: 'yt-collection-thumbnail-view-model',
     link: 'a#video-title, a[href*="/watch?v="]',
-    title: '#video-title',
+    title: '#video-title, .ytLockupMetadataViewModelTitle',
     // The channel's link, or its name's text where it has no link. Never ytd-channel-name itself: its tooltip repeats
-    // the name, so it read "Wood and Shop Wood and Shop" (signed in, 2026-11-10).
-    channel: 'ytd-channel-name a, #channel-name a',
-    channelText: 'ytd-channel-name #text, #channel-name #text',
-    // Its href is the channel's /@handle (checked on air, 2026-11-03).
-    channelLink: 'ytd-channel-name a[href]',
-    length: 'ytd-thumbnail-overlay-time-status-renderer, .ytBadgeShapeText, .yt-badge-shape__text',
-    saveSlot: '#meta, .text-wrapper',
+    // the name, so it read "Wood and Shop Wood and Shop" (signed in, 2026-11-10). A lockup names the channel next to
+    // its avatar. Its first metadata text, which home.js reads as the channel, is the view count here ("1.7M").
+    channel: 'ytd-channel-name a, #channel-name a, .ytAvatarStackViewModelAvatarStackText a',
+    channelText: 'ytd-channel-name #text, #channel-name #text, .ytAvatarStackViewModelAvatarStackText',
+    // Its href is the channel's /@handle (checked on air, 2026-11-03), or /channel/UC... for some channels.
+    channelLink: 'ytd-channel-name a[href], .ytAvatarStackViewModelAvatarStackText a[href]',
+    // Only the thumbnail's badge. A lockup with chapters has more time badges under the title, "4:19" for one.
+    length: 'ytd-thumbnail-overlay-time-status-renderer, yt-thumbnail-view-model .ytBadgeShapeText, yt-thumbnail-view-model .yt-badge-shape__text',
+    saveSlot: '#meta, .text-wrapper, .ytLockupMetadataViewModelTextContainer',
     // "Did you mean" and "Showing results for" sit above results. On their own they mean nothing was found.
     hint: 'yt-did-you-mean-renderer, ytd-showing-results-for-renderer',
     // The filter row's chips. Only its word tells the Shorts chip apart: no link, id, or attribute does (checked
@@ -218,7 +226,7 @@
     const items = rows.filter(isResult);
     items.forEach((el, i) => {
       el.toggleAttribute('data-drip-over', i >= limit);
-      if (i < limit && el.matches(SEL.video) && stash) addSave(el);
+      if (i < limit && el.matches(SEL.video) && !el.querySelector(SEL.collection) && stash) addSave(el);
       else if (!stash) el.querySelector('.drip-save-row')?.remove();
     });
     if (!stash) closeSwap();
