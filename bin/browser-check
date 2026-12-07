@@ -1,0 +1,568 @@
+#!/usr/bin/env node
+// @ts-check
+// Runs the lines of test/BROWSER.md that a script can check, on real YouTube, so a session can run them before a
+// release instead of a person. Loads this checkout into Playwright's Chrome for Testing, because Google Chrome 137+
+// ignores --load-extension. Headless by default: headless Chrome counts its pages as visible, so videos play, which
+// air's hidden Chrome window can't do. No dependencies: Chrome DevTools Protocol over Node's built-in WebSocket.
+//
+// Each check sets up drip's state through the dev actions (src/devpanel/actions.js), so it needs dev/ENABLED in the
+// checkout, the same as the dev panel.
+//
+// The profile lives outside the repo, in DRIP_TEST_PROFILE or ~/.config/drip-test/profile, because a signed-in
+// profile holds a Google login and this repo is public. --login opens that profile in a plain window with no
+// automation attached, for a person to sign in to YouTube once. Every run uses --use-mock-keychain, so the cookies
+// never touch the macOS keychain, and the login run and the test runs can read each other's.
+//
+// Usage: bin/browser-check                 every check, headless
+//        bin/browser-check 10 22           only the checks for those BROWSER.md lines
+//        bin/browser-check --headed        in a visible window
+//        bin/browser-check --fresh         a throwaway profile, logged out
+//        bin/browser-check --list          the checks and the lines they cover
+//        bin/browser-check --login         sign in to the test profile by hand
+// Exit 1 when a check fails. Screenshots of failures go to dist/browser-check/.
+
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+const PROFILE = process.env.DRIP_TEST_PROFILE || path.join(os.homedir(), '.config/drip-test/profile');
+const OUT = path.join(ROOT, 'dist/browser-check');
+const VIDEO = 'https://www.youtube.com/watch?v=jNQXAC9IVRw';
+const SHORT = 'https://www.youtube.com/shorts/jNQXAC9IVRw';
+const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+
+function findChromium() {
+  if (process.env.CHROMIUM) return process.env.CHROMIUM;
+  const cache = path.join(os.homedir(), 'Library/Caches/ms-playwright');
+  const dir = fs.readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().pop();
+  if (!dir) throw new Error(`No Playwright Chromium in ${cache}. Run: npx playwright install chromium`);
+  return path.join(cache, dir, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
+}
+
+const BASE_ARGS = ['--use-mock-keychain', '--no-first-run', '--no-default-browser-check', '--window-size=1400,1000'];
+
+/** A DevTools connection to the whole browser. Sessions are flattened onto it. */
+class Cdp {
+  /** @param {WebSocket} ws */
+  constructor(ws) {
+    this.ws = ws;
+    this.id = 0;
+    /** @type {Map<number, {resolve: (v: any) => void, reject: (e: Error) => void, timer: ReturnType<typeof setTimeout>}>} */
+    this.waiting = new Map();
+    /** @type {((msg: any) => void)[]} */
+    this.listeners = [];
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(String(event.data));
+      if (msg.id !== undefined) {
+        const w = this.waiting.get(msg.id);
+        this.waiting.delete(msg.id);
+        if (w) clearTimeout(w.timer);
+        if (msg.error) w?.reject(new Error(`${msg.error.message} ${msg.error.data || ''}`.trim()));
+        else w?.resolve(msg.result);
+      } else for (const fn of this.listeners) fn(msg);
+    };
+    ws.onclose = () => {
+      for (const w of this.waiting.values()) {
+        clearTimeout(w.timer);
+        w.reject(new Error('Chrome closed the DevTools connection'));
+      }
+      this.waiting.clear();
+    };
+  }
+
+  /** @param {string} method @param {any} [params] @param {string} [sessionId] @returns {Promise<any>} */
+  send(method, params = {}, sessionId) {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    return new Promise((resolve, reject) => {
+      // Cleared when the reply comes, or Node waits out every timer after the run (Codex, 2026-12-06).
+      const timer = setTimeout(() => { if (this.waiting.delete(id)) reject(new Error(`${method} timed out`)); }, 30000);
+      this.waiting.set(id, { resolve, reject, timer });
+    });
+  }
+}
+
+/** One tab, or the extension's service worker, with helpers to read and act on it. */
+class Target {
+  /** @param {Cdp} cdp @param {string} sessionId @param {string} targetId */
+  constructor(cdp, sessionId, targetId) { this.cdp = cdp; this.sessionId = sessionId; this.targetId = targetId; }
+
+  /** @param {string} method @param {any} [params] */
+  send(method, params) { return this.cdp.send(method, params, this.sessionId); }
+
+  /** Evaluates an expression, awaiting a promise, and returns its value. @param {string} expr */
+  async eval(expr) {
+    const res = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (res.exceptionDetails) throw new Error(`page threw: ${res.exceptionDetails.exception?.description || res.exceptionDetails.text}`);
+    return res.result.value;
+  }
+
+  /** Polls expr until it's truthy, and returns its value, or null after ms. @param {string} expr @param {number} [ms] */
+  async waitFor(expr, ms = 10000) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const v = await this.eval(expr).catch(() => null);
+      if (v) return v;
+      await sleep(100);
+    }
+    return null;
+  }
+
+  /** Navigates and waits for the load event, or 15 seconds. @param {string} url */
+  async goto(url) {
+    await this.send('Page.navigate', { url });
+    await this.waitFor('document.readyState === "complete"', 15000);
+  }
+
+  /**
+   * A trusted mouse click in the middle of the first element the expression returns, the way a person's click
+   * arrives. drip ignores synthetic clicks in places. @param {string} elementExpr
+   */
+  async click(elementExpr) {
+    // Waits until the element is the one under its own middle: the lock's buttons exist while it's still rising over
+    // the player, and a click then lands on YouTube's thumbnail.
+    const box = await this.waitFor(`(() => { const el = ${elementExpr}; if (!el) return null; el.scrollIntoView({block: 'center'});
+      const r = el.getBoundingClientRect(); const x = r.x + r.width / 2; const y = r.y + r.height / 2;
+      const top = document.elementFromPoint(x, y); return top && (top === el || el.contains(top)) ? {x, y} : null; })()`, 8000);
+    if (!box) return false;
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await this.send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+    }
+    return true;
+  }
+
+  /** @param {string} name */
+  async screenshot(name) {
+    const { data } = await this.send('Page.captureScreenshot', { format: 'png' });
+    fs.mkdirSync(OUT, { recursive: true });
+    const file = path.join(OUT, `${name}.png`);
+    fs.writeFileSync(file, Buffer.from(data, 'base64'));
+    return file;
+  }
+}
+
+class Browser {
+  /** @param {{headed: boolean, profile: string}} opts */
+  static async launch(opts) {
+    fs.mkdirSync(opts.profile, { recursive: true });
+    const portFile = path.join(opts.profile, 'DevToolsActivePort');
+    fs.rmSync(portFile, { force: true });
+    const args = [...BASE_ARGS, `--user-data-dir=${opts.profile}`, '--remote-debugging-port=0', '--mute-audio',
+      '--autoplay-policy=no-user-gesture-required', `--disable-extensions-except=${ROOT}`, `--load-extension=${ROOT}`];
+    if (!opts.headed) args.push('--headless=new');
+    const proc = spawn(findChromium(), [...args, 'about:blank'], { stdio: 'ignore' });
+    for (let i = 0; i < 150 && !fs.existsSync(portFile); i++) await sleep(100);
+    if (!fs.existsSync(portFile)) throw new Error('Chrome for Testing did not start. Is another run using the profile?');
+    const [port, wsPath] = fs.readFileSync(portFile, 'utf8').split('\n');
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    const b = new Browser(new Cdp(ws), proc);
+    await b.cdp.send('Target.setDiscoverTargets', { discover: true });
+    return b;
+  }
+
+  /** @param {Cdp} cdp @param {import('node:child_process').ChildProcess} proc */
+  constructor(cdp, proc) { this.cdp = cdp; this.proc = proc; }
+
+  async targets() { return (await this.cdp.send('Target.getTargets')).targetInfos; }
+
+  /** The extension's service worker target, waiting for it to start. */
+  async workerInfo() {
+    for (let i = 0; i < 100; i++) {
+      const t = (await this.targets()).find((/** @type {any} */ x) => x.type === 'service_worker'
+        && x.url.startsWith('chrome-extension://') && x.url.endsWith('/src/background.js'));
+      if (t) return t;
+      await sleep(100);
+    }
+    throw new Error("drip's service worker never started. Is this a drip checkout?");
+  }
+
+  async extensionId() { return new URL((await this.workerInfo()).url).host; }
+
+  async worker() {
+    const info = await this.workerInfo();
+    const { sessionId } = await this.cdp.send('Target.attachToTarget', { targetId: info.targetId, flatten: true });
+    return new Target(this.cdp, sessionId, info.targetId);
+  }
+
+  /** Runs one dev action through the worker, as the dev panel does. @param {string} action */
+  async dev(action) {
+    const w = await this.worker();
+    const res = await w.eval(`new Promise((resolve) => withState((s, now) => Drip.devAction(s, ${JSON.stringify(action)}, now)).then(resolve, (e) => resolve({ok: false, error: String(e)})))`);
+    if (!res?.ok) throw new Error(`dev action ${action} failed: ${JSON.stringify(res)}`);
+  }
+
+  /** drip's stored state. */
+  async state() { return (await this.worker()).eval(`chrome.storage.local.get('drip').then((r) => r.drip)`); }
+
+  /** A new tab, attached. @param {string} [url] */
+  async page(url) {
+    const { targetId } = await this.cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await this.cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    const p = new Target(this.cdp, sessionId, targetId);
+    await p.send('Page.enable');
+    await p.send('Runtime.enable');
+    // Media events don't bubble, but a capture listener on the document sees every one. This records a start that
+    // lasts less than one 50ms sample.
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__dripPlayed = 0;
+      document.addEventListener('playing', (e) => { if (e.target.matches?.('#movie_player video')) window.__dripPlayed++; }, true);` });
+    if (url) await p.goto(url);
+    return p;
+  }
+
+  /** @param {Target} p */
+  async closePage(p) { await this.cdp.send('Target.closeTarget', { targetId: p.targetId }).catch(() => {}); }
+
+  /**
+   * Opens a new blank tab and closes every other one, so the welcome tab and an earlier check's video can't run
+   * alongside. Target.getTargets has no set order, so the tab kept is the one made here (Codex, 2026-12-06).
+   */
+  async closeExtraTabs() {
+    const { targetId: keep } = await this.cdp.send('Target.createTarget', { url: 'about:blank' });
+    const pages = (await this.targets()).filter((/** @type {any} */ t) => t.type === 'page' && t.targetId !== keep);
+    for (const t of pages) await this.cdp.send('Target.closeTarget', { targetId: t.targetId }).catch(() => {});
+  }
+
+  async close() {
+    await this.cdp.send('Browser.close').catch(() => {});
+    await new Promise((r) => { if (this.proc.exitCode !== null) r(null); else this.proc.once('exit', r); setTimeout(r, 5000); });
+  }
+}
+
+/** Visible on screen: in the layout, not hidden, with some size. */
+const VISIBLE = `((el) => { if (!el) return false; const s = getComputedStyle(el); const r = el.getBoundingClientRect();
+  return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0; })`;
+const visible = (/** @type {string} */ sel) => `${VISIBLE}(document.querySelector(${JSON.stringify(sel)}))`;
+/** A button inside a container whose text includes the given words. */
+const buttonWith = (/** @type {string} */ scope, /** @type {string} */ text) =>
+  `[...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].find((b) => b.textContent.includes(${JSON.stringify(text)}))`;
+
+/**
+ * Samples the main video for ms and returns the furthest it played and whether drip's lock showed.
+ * @param {Target} p @param {number} ms
+ */
+async function watchVideo(p, ms) {
+  let furthest = 0;
+  let locked = false;
+  let starts = 0;
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const s = await p.eval(`(() => { const v = document.querySelector('#movie_player video'); return {
+      t: v ? v.currentTime : 0, lock: ${visible('.drip-lock-panel')}, starts: window.__dripPlayed || 0 }; })()`).catch(() => ({ t: 0, lock: false, starts: 0 }));
+    furthest = Math.max(furthest, s.t);
+    starts = Math.max(starts, s.starts);
+    locked ||= s.lock;
+    await sleep(50);
+  }
+  return { furthest, locked, starts };
+}
+
+/**
+ * A fresh day with drops and cards, on the token page, with one card revealed. Needs a signed-in profile: logged out,
+ * YouTube's home page has no videos to deal. Returns the page and the card's id, or a reason it couldn't.
+ * @param {Browser} b
+ * @returns {Promise<{p: Target, id: string} | {why: string}>}
+ */
+async function revealCard(b) {
+  await b.dev('fresh');
+  await b.dev('first-day-off');
+  const p = await b.page('https://www.youtube.com/');
+  const reveal = buttonWith('#drip-home', 'Reveal video');
+  if (!(await p.waitFor(`${VISIBLE}(${reveal})`, 15000))) return { why: 'no Reveal video button on the token page' };
+  if (!(await p.click(reveal))) return { why: 'Reveal video never came out on top' };
+  const id = await p.waitFor(`(() => { const c = document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])');
+    return c && c.querySelector('.drip-card-title')?.textContent.trim() && c.querySelector('img') && c.dataset.k; })()`, 20000);
+  if (!id) {
+    const text = await p.eval(`(document.querySelector('#drip-home')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 120)`);
+    return { why: `no card appeared. The page says: "${text}". A profile with no watch history gets no home feed` };
+  }
+  return { p, id: String(id).replace(/^card-/, '') };
+}
+
+/**
+ * @typedef {{ok: boolean, detail: string}} Result
+ * @typedef {{name: string, lines: number[], what: string, signedIn?: boolean, run: (b: Browser) => Promise<Result>}} Check
+ */
+
+/** @type {Check[]} */
+const CHECKS = [
+  {
+    name: 'token-page', lines: [1], what: 'youtube.com shows the token page and no video grid or chip bar',
+    async run(b) {
+      const p = await b.page('https://www.youtube.com/');
+      const home = await p.waitFor(visible('#drip-home'), 15000);
+      const glass = await p.eval(`!!document.querySelector('.drip-glass-outline')`);
+      const grid = await p.eval(`[...document.querySelectorAll('ytd-rich-item-renderer')].some(${VISIBLE})`);
+      const chips = await p.eval(visible('ytd-feed-filter-chip-bar-renderer'));
+      const ok = !!home && glass && !grid && !chips;
+      return { ok, detail: `token page ${home ? 'shown' : 'missing'}, glass ${glass ? 'drawn' : 'missing'}, video grid ${grid ? 'VISIBLE' : 'hidden'}, chip bar ${chips ? 'VISIBLE' : 'hidden'}` };
+    },
+  },
+  {
+    name: 'watch-locked', lines: [10], what: 'with 0 minutes, a watch page never plays, not even for a moment, and the lock shows',
+    async run(b) {
+      await b.dev('fresh');
+      await b.dev('first-day-off');
+      await b.dev('minutes-0');
+      const p = await b.page();
+      await p.send('Page.navigate', { url: VIDEO });
+      const { furthest, locked, starts } = await watchVideo(p, 8000);
+      const ok = furthest === 0 && starts === 0 && locked;
+      return { ok, detail: `in 8s the video reached ${furthest.toFixed(3)}s and fired playing ${starts} times, lock ${locked ? 'shown' : 'NEVER SHOWN'}` };
+    },
+  },
+  {
+    name: 'lock-buy', lines: [11], what: 'clicking +15m on the lock plays the video and gives about 15 minutes',
+    async run(b) {
+      await b.dev('fresh');
+      await b.dev('first-day-off');
+      await b.dev('minutes-0');
+      const p = await b.page();
+      await p.send('Page.navigate', { url: VIDEO });
+      const button = buttonWith('.drip-lock-panel', '+15m');
+      if (!(await p.waitFor(`${VISIBLE}(${button})`, 15000))) return { ok: false, detail: 'no +15m button on the lock' };
+      if (!(await p.click(button))) return { ok: false, detail: "+15m never came out on top of the player, so it can't be clicked" };
+      const { furthest } = await watchVideo(p, 8000);
+      const left = (await b.state()).watchSecondsLeft;
+      const ok = furthest > 1 && left > 13 * 60 && left <= 15 * 60;
+      const why = ok ? '' : await p.eval(`(() => { const v = document.querySelector('#movie_player video'); const mp = document.querySelector('#movie_player');
+        return ' (player: ' + JSON.stringify({ paused: v?.paused, ready: v?.readyState, t: v?.currentTime, ad: mp?.classList.contains('ad-showing'),
+          state: mp?.getPlayerState?.(), lock: ${visible('.drip-lock-panel')}, hold: document.documentElement.hasAttribute('data-drip-hold') }) + ')'; })()`).catch(() => '');
+      return { ok, detail: `after the click the video reached ${furthest.toFixed(1)}s, minutes left ${(left / 60).toFixed(1)}${why}` };
+    },
+  },
+  {
+    name: 'shorts', lines: [22], what: 'a /shorts/ link opens as a normal watch page',
+    async run(b) {
+      const p = await b.page();
+      await p.send('Page.navigate', { url: SHORT });
+      const where = await p.waitFor(`location.pathname === '/watch' && location.pathname`, 10000);
+      return { ok: !!where, detail: `ended on ${await p.eval('location.href')}` };
+    },
+  },
+  {
+    name: 'feeds', lines: [23], what: '/feed/subscriptions, /feed/explore, and /gaming land on the token page',
+    async run(b) {
+      const misses = [];
+      for (const route of ['/feed/subscriptions', '/feed/explore', '/gaming']) {
+        const p = await b.page(`https://www.youtube.com${route}`);
+        if (!(await p.waitFor(visible('#drip-home'), 15000))) misses.push(`${route} (ended on ${await p.eval('location.pathname')})`);
+        await b.closePage(p);
+      }
+      return { ok: misses.length === 0, detail: misses.length ? `no token page on ${misses.join(', ')}` : 'all three show the token page' };
+    },
+  },
+  {
+    name: 'mobile-site', lines: [24], what: 'm.youtube.com moves to www.youtube.com',
+    async run(b) {
+      const p = await b.page();
+      await p.send('Page.navigate', { url: 'https://m.youtube.com/' });
+      const host = await p.waitFor(`location.hostname === 'www.youtube.com' && location.hostname`, 10000);
+      return { ok: !!host, detail: `ended on ${await p.eval('location.href')}` };
+    },
+  },
+  {
+    name: 'top-bar', lines: [34], what: 'no sidebar or icon strip, no Create or bell, and the search box says "Search"',
+    async run(b) {
+      const p = await b.page('https://www.youtube.com/');
+      await p.waitFor(visible('#drip-home'), 15000);
+      const found = await p.eval(`({
+        sidebar: ${visible('ytd-app tp-yt-app-drawer#guide')},
+        strip: ${visible('ytd-mini-guide-renderer')},
+        bell: ${visible('ytd-notification-topbar-button-renderer')},
+        create: [...document.querySelectorAll('ytd-masthead button, ytd-masthead a')].some((el) => /\\bCreate\\b/.test(el.getAttribute('aria-label') || el.textContent || '') && ${VISIBLE}(el)),
+        placeholder: (document.querySelector('ytd-masthead textarea[name="search_query"], ytd-masthead input[name="search_query"]') || {}).placeholder || null,
+      })`);
+      const bad = Object.entries(found).filter(([k, v]) => (k === 'placeholder' ? v !== 'Search' : v)).map(([k, v]) => `${k}=${v}`);
+      return { ok: bad.length === 0, detail: bad.length ? `wrong: ${bad.join(', ')}` : 'top bar trimmed, search says "Search"' };
+    },
+  },
+  {
+    name: 'watch-layout', lines: [14], what: 'a watch page opens in theater mode with no sidebar',
+    async run(b) {
+      await b.dev('minutes+15');
+      const p = await b.page(VIDEO);
+      const theater = await p.waitFor(`document.querySelector('ytd-watch-flexy')?.hasAttribute('theater')`, 15000);
+      await sleep(1500);
+      const side = await p.eval(`${visible('ytd-watch-flexy #related')} || ${visible('ytd-watch-flexy #secondary #related')}`);
+      return { ok: !!theater && !side, detail: `theater ${theater ? 'on' : 'OFF'}, suggestions column ${side ? 'VISIBLE' : 'hidden'}` };
+    },
+  },
+  {
+    name: 'reveal', lines: [2], signedIn: true, what: 'Reveal video deals one card with a thumbnail, title, and channel, and costs one card',
+    async run(b) {
+      const r = await revealCard(b);
+      if ('why' in r) return { ok: false, detail: r.why };
+      const meta = await r.p.eval(`(() => { const c = document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])'); return {
+        cards: document.querySelectorAll('#drip-home .drip-card').length, title: c.querySelector('.drip-card-title').textContent.trim(),
+        channel: (c.querySelector('.drip-meta-channel')?.textContent || '').trim().slice(0, 60) }; })()`);
+      const st = await b.state();
+      // The channel alone, not the whole meta line: views and age can still be there when the channel selector broke
+      // (Codex, 2026-12-06).
+      const ok = meta.cards === 1 && !!meta.channel && st.tokens.rec === 9 && st.current?.id === r.id;
+      return { ok, detail: `${meta.cards} card: "${meta.title.slice(0, 50)}" by ${meta.channel ? `"${meta.channel}"` : 'NO CHANNEL'}, cards left ${st.tokens.rec} (10 before)` };
+    },
+  },
+  {
+    name: 'stash-next-pass', lines: [3], signedIn: true, what: 'Stash keeps the card and adds it to Stash, Reveal next deals a new one for a card, and × clears the page',
+    async run(b) {
+      const r = await revealCard(b);
+      if ('why' in r) return { ok: false, detail: r.why };
+      const { p, id } = r;
+      const card = `document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])')`;
+      const bad = [];
+      await p.click(`${card}.querySelector('.drip-stash')`);
+      const stashed = await p.waitFor(`${card}?.querySelector('.drip-stash')?.getAttribute('aria-pressed') === 'true'`, 5000);
+      if (!stashed || !(await b.state()).backlog.some((/** @type {any} */ v) => v.id === id)) bad.push('Stash did not stash it');
+      await p.click(`${card}.querySelector('.drip-stash')`);
+      const out = await p.waitFor(`${card}?.querySelector('.drip-stash')?.getAttribute('aria-pressed') === 'false'`, 5000);
+      if (!out || (await b.state()).backlog.some((/** @type {any} */ v) => v.id === id)) bad.push('Stashed did not take it back out');
+      await p.click(`${card}.querySelector('.drip-next')`);
+      const next = await p.waitFor(`(() => { const c = ${card}; return c && c.dataset.k !== ${JSON.stringify(`card-${id}`)} && c.querySelector('.drip-card-title')?.textContent.trim() && c.dataset.k; })()`, 20000);
+      const st = await b.state();
+      if (!next) bad.push('Reveal next dealt no new card');
+      else if (st.tokens.rec !== 8) bad.push(`cards left ${st.tokens.rec} after two reveals, not 8`);
+      await p.click(`${card}.querySelector('.drip-pass')`);
+      const cleared = await p.waitFor(`!document.querySelector('#drip-home .drip-card') && ${VISIBLE}(${buttonWith('#drip-home', 'Reveal video')})`, 8000);
+      if (!cleared) bad.push('× left the card up');
+      return { ok: bad.length === 0, detail: bad.length ? bad.join('; ') : 'stash, take out, reveal next, and pass all worked; 8 cards left' };
+    },
+  },
+  {
+    name: 'block', lines: [43], signedIn: true, what: 'Block arms red on the first click, blocks on the second, and the card stays up dimmed',
+    async run(b) {
+      const r = await revealCard(b);
+      if ('why' in r) return { ok: false, detail: r.why };
+      const { p } = r;
+      const card = `document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])')`;
+      if (!(await p.click(`${card}.querySelector('[data-k="card-more"]')`))) return { ok: false, detail: 'no ⋯ button by the title' };
+      const item = `${card}.querySelector('[data-k="block"]')`;
+      if (!(await p.waitFor(`${VISIBLE}(${item})`, 3000))) return { ok: false, detail: '⋯ opened no menu' };
+      const w1 = await p.eval(`${card}.querySelector('.drip-menu').getBoundingClientRect().width`);
+      await p.click(item);
+      const armed = await p.waitFor(`${item}?.classList.contains('is-armed')`, 3000);
+      const w2 = await p.eval(`${card}.querySelector('.drip-menu')?.getBoundingClientRect().width`);
+      // home.js ignores a second click inside DOUBLE_MS, so a double-click can't block. A person's second click is slower.
+      await sleep(700);
+      await p.click(item);
+      const blocked = await p.waitFor(`${card}?.querySelector('.drip-blocked-chip')`, 5000);
+      const st = await b.state();
+      const listed = st.channels.block.length + (st.channelsPending?.block?.length || 0);
+      const bad = [];
+      if (!armed) bad.push('first click did not arm it');
+      if (armed && Math.abs(w1 - w2) > 1) bad.push(`menu width changed ${Math.round(w1)} to ${Math.round(w2)}px when armed`);
+      if (!blocked) bad.push('no Blocked chip after the second click');
+      if (!listed) bad.push('no channel in the block list');
+      return { ok: bad.length === 0, detail: bad.length ? bad.join('; ') : `armed, blocked, card dimmed with its chip, ${listed} channel in the list` };
+    },
+  },
+  {
+    name: 'worker-restart', lines: [], what: "stopping drip's service worker loses no state, and the next page still works",
+    async run(b) {
+      await b.dev('fresh');
+      await b.dev('first-day-off');
+      await b.dev('minutes-0');
+      await b.dev('minutes+15');
+      const before = (await b.state()).watchSecondsLeft;
+      const info = await b.workerInfo();
+      await b.cdp.send('Target.closeTarget', { targetId: info.targetId });
+      const gone = await (async () => {
+        for (let i = 0; i < 50; i++) {
+          if (!(await b.targets()).some((/** @type {any} */ t) => t.targetId === info.targetId)) return true;
+          await sleep(100);
+        }
+        return false;
+      })();
+      // A page that needs the worker wakes it, the way a person's next YouTube tab does.
+      const p = await b.page('https://www.youtube.com/');
+      const home = await p.waitFor(visible('#drip-home'), 15000);
+      const id = await b.extensionId();
+      const popup = await b.page(`chrome-extension://${id}/src/popup/popup.html`);
+      const popupText = await popup.waitFor(`document.body && /\\d+m/.test(document.body.innerText) && document.body.innerText`, 10000);
+      const after = (await b.state()).watchSecondsLeft;
+      const ok = gone && !!home && !!popupText && Math.abs(after - before) <= 2;
+      return { ok, detail: `worker ${gone ? 'stopped' : 'DID NOT STOP'}, minutes ${(before / 60).toFixed(1)} before and ${(after / 60).toFixed(1)} after, token page ${home ? 'shown' : 'MISSING'}, popup ${popupText ? 'drew its numbers' : 'EMPTY'}` };
+    },
+  },
+];
+
+/** Opens the profile in a plain window with no DevTools port, for a person to sign in. */
+async function login() {
+  fs.mkdirSync(PROFILE, { recursive: true });
+  const url = 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.youtube.com%2F';
+  console.log(`Opening ${PROFILE} in Chrome for Testing. Sign in to YouTube there, then quit the window (Cmd+Q).`);
+  const proc = spawn(findChromium(), [...BASE_ARGS, `--user-data-dir=${PROFILE}`, url], { stdio: 'ignore' });
+  await new Promise((r) => proc.once('exit', r));
+  console.log('Closed. Run bin/browser-check to see whether YouTube kept the sign-in.');
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--login')) return login();
+  if (argv.includes('--list')) {
+    for (const c of CHECKS) console.log(`${c.name.padEnd(15)} ${c.lines.length ? `line ${c.lines.join(', ')}` : 'no line'}: ${c.what}`);
+    return;
+  }
+  if (!fs.existsSync(path.join(ROOT, 'dev/ENABLED'))) throw new Error('dev/ENABLED is missing, so the dev actions are off. touch dev/ENABLED');
+  const wanted = argv.filter((a) => /^\d+$/.test(a)).map(Number);
+  const names = argv.filter((a) => !a.startsWith('-') && !/^\d+$/.test(a));
+  const checks = CHECKS.filter((c) => (!wanted.length && !names.length) || c.lines.some((l) => wanted.includes(l)) || names.includes(c.name));
+  if (!checks.length) throw new Error('no check matches. bin/browser-check --list shows them');
+  const profile = argv.includes('--fresh') ? fs.mkdtempSync(path.join(os.tmpdir(), 'drip-browser-')) : PROFILE;
+  const b = await Browser.launch({ headed: argv.includes('--headed'), profile });
+  let failed = 0;
+  let skipped = 0;
+  try {
+    // Opening YouTube first also wakes the worker past its install work, which a dev action sent straight after
+    // launch can wait on forever.
+    const signedIn = await (async () => {
+      const p = await b.page('https://www.youtube.com/');
+      await sleep(1500);
+      const { cookies } = await b.cdp.send('Storage.getCookies');
+      await b.closePage(p);
+      return cookies.some((/** @type {any} */ c) => c.name === 'LOGIN_INFO' && /youtube\.com$/.test(c.domain));
+    })();
+    console.log(`Chrome for Testing, ${signedIn ? 'signed in' : 'logged out'}, profile ${profile}`);
+    for (const c of checks) {
+      if (c.signedIn && !signedIn) {
+        console.log(`SKIP ${c.lines.length ? `line ${c.lines.join(', ')}` : c.name}: needs a signed-in profile (bin/browser-check --login)`);
+        skipped++;
+        continue;
+      }
+      await b.closeExtraTabs();
+      let res;
+      try {
+        res = await c.run(b);
+      } catch (err) {
+        res = { ok: false, detail: `error: ${err instanceof Error ? err.message : err}` };
+      }
+      const tag = c.lines.length ? `line ${c.lines.join(', ')}` : c.name;
+      console.log(`${res.ok ? 'PASS' : 'FAIL'} ${tag}: ${c.what}. ${res.detail}`);
+      if (!res.ok) {
+        failed++;
+        const pages = (await b.targets()).filter((/** @type {any} */ t) => t.type === 'page');
+        const last = pages[pages.length - 1];
+        if (last) {
+          const { sessionId } = await b.cdp.send('Target.attachToTarget', { targetId: last.targetId, flatten: true });
+          const file = await new Target(b.cdp, sessionId, last.targetId).screenshot(c.name).catch(() => null);
+          if (file) console.log(`     screenshot: ${path.relative(ROOT, file)}`);
+        }
+      }
+    }
+  } finally {
+    await b.close();
+    if (profile !== PROFILE) fs.rmSync(profile, { recursive: true, force: true });
+  }
+  // Skipped checks aren't passes (Codex, 2026-12-06). A run where nothing ran fails, so it can't read as coverage.
+  const ran = checks.length - skipped;
+  const skipNote = skipped ? `, ${skipped} skipped` : '';
+  console.log(ran === 0 ? `nothing ran${skipNote}` : failed ? `${failed} of ${ran} failed${skipNote}` : `all ${ran} passed${skipNote}`);
+  process.exitCode = failed || ran === 0 ? 1 : 0;
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exitCode = 1;
+});

@@ -39,6 +39,10 @@ To update the clone, run `cd ~/drip && git pull`, click the reload arrow on drip
 
 `bin/build-release` runs `node --test`, then writes `dist/drip-<version>.zip` for the store: `manifest.json`, `src/`, and `icons/`, with the dev panel, Developer mode's part of Settings, the localhost route, and the icon art in `icons/source` left out. It refuses uncommitted changes and a version that already has a tag. `RELEASE-PLAN.md` has the upload steps, and `store/` has the listing text, the privacy policy, and the images.
 
+### Browser check
+
+`bin/browser-check` loads this checkout into Playwright's Chrome for Testing and runs the lines of `test/BROWSER.md` a script can check on real YouTube, headless. `--list` names each check and its line, line numbers or names run a subset (`bin/browser-check 10 22`), `--headed` shows the window, and `--fresh` uses a throwaway logged-out profile. It needs `dev/ENABLED`. The default profile is `~/.config/drip-test/profile`, outside the repo; `--login` opens it in a plain window to sign in to a test YouTube account once. Failures save a screenshot to `dist/browser-check/`.
+
 ### Screenshots
 
 `bin/capture-screens` saves 1280x800 PNGs of the dev harness screens to `dist/screens` using headless Chrome (`CHROME` overrides its path).
