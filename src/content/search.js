@@ -226,8 +226,10 @@
     const items = rows.filter(isResult);
     items.forEach((el, i) => {
       el.toggleAttribute('data-drip-over', i >= limit);
-      if (i < limit && el.matches(SEL.video) && !el.querySelector(SEL.collection) && stash) addSave(el);
-      else if (!stash) el.querySelector('.drip-save-row')?.remove();
+      // A lockup YouTube reuses for a playlist would keep the Stash it had as a video, and save that video.
+      const collection = el.querySelector(SEL.collection) !== null;
+      if (i < limit && el.matches(SEL.video) && !collection && stash) addSave(el);
+      else if (!stash || collection) el.querySelector('.drip-save-row')?.remove();
     });
     if (!stash) closeSwap();
     // YouTube loads the next page only while its loader is on screen. Hold it back until the last button press

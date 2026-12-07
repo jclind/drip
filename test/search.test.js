@@ -351,6 +351,18 @@ test('a playlist lockup gets no Stash button', () => {
   assert.equal(row.querySelector('.drip-save'), null);
 });
 
+test('a video lockup YouTube reuses for a playlist loses its Stash button', () => {
+  const row = searchRow(undefined, 'youtube-search-lockup.html');
+  const page = makeSearch(row);
+  page.check();
+  assert.ok(row.querySelector('.drip-save'), 'the video row has a Stash button');
+  const image = row.querySelector('a.ytLockupViewModelContentImage');
+  assert.ok(image);
+  image.append(searchRow(undefined, 'youtube-search-playlist.html').querySelector('yt-collection-thumbnail-view-model'));
+  page.check();
+  assert.equal(row.querySelector('.drip-save'), null);
+});
+
 test('a channel blocked by name from a home card matches a video read from search (Q31)', async () => {
   const page = makeSearch(searchRow());
   const video = await page.stash();
