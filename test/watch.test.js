@@ -1194,6 +1194,25 @@ test('a held Enter on +15m with one drop left leaves the lock down, with no "No 
   assert.equal(tab.video.paused, false);
 });
 
+// watch.js finds the video only in its ticks, once a second, and the lock can be up before a tick has found it. +15m
+// pressed then bought the minutes and left the video paused (bin/browser-check line 11, 2026-12-07).
+test('+15m pressed before a tick has found the video still plays it', async () => {
+  const world = makeWorld();
+  world.state.watchSecondsLeft = 0;
+  const tab = makeTab(world, 'aaa');
+  tab.noVideo = true;
+  await settle();
+  await tab.second();
+  assert.equal(tab.locked(), true, 'the lock is up with no video found');
+  // YouTube adds the video, and +15m is pressed before the next tick.
+  tab.noVideo = false;
+  const add = lockButton(tab, 'add');
+  add.listeners.click({ detail: 1, currentTarget: add });
+  await settle();
+  assert.equal(world.state.watchSecondsLeft, 900);
+  assert.equal(tab.video.paused, false);
+});
+
 test('the lock swallows a held Enter\'s repeats on its buttons, and leaves them to the reason box', async () => {
   const { tab } = await setup(0);
   const lock = tab.document.getElementById('drip-lock');

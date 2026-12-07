@@ -929,6 +929,9 @@
       drainNext = false;
       // The draining water clears the pill near the top of the window about this long in.
       if (pours && pillGlass?.isConnected) DripPour.refill(pillGlass, PILL_GLASS_PX, DripGlass.fraction(state), 180);
+      // Ticks find the video once a second, and the lock can be up before one has. +15m pressed then left the video
+      // paused (bin/browser-check line 11, 2026-12-07).
+      attach();
       video?.play();
     } else {
       drainNext = false;
@@ -1118,6 +1121,8 @@
       state = Drip.newer(state, res.state);
       applyStatus(Drip.watchStatus(state, videoId(), Date.now()));
       drainNext = false;
+      // As after +15m: a tick may not have found the video yet.
+      attach();
       video?.play();
       return;
     }
