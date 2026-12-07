@@ -260,8 +260,30 @@ async function watchVideo(p, ms) {
 }
 
 /**
+ * A fresh day with drops and cards, on the token page, with one card revealed. Needs a signed-in profile: logged out,
+ * YouTube's home page has no videos to deal. Returns the page and the card's id, or a reason it couldn't.
+ * @param {Browser} b
+ * @returns {Promise<{p: Target, id: string} | {why: string}>}
+ */
+async function revealCard(b) {
+  await b.dev('fresh');
+  await b.dev('first-day-off');
+  const p = await b.page('https://www.youtube.com/');
+  const reveal = buttonWith('#drip-home', 'Reveal video');
+  if (!(await p.waitFor(`${VISIBLE}(${reveal})`, 15000))) return { why: 'no Reveal video button on the token page' };
+  if (!(await p.click(reveal))) return { why: 'Reveal video never came out on top' };
+  const id = await p.waitFor(`(() => { const c = document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])');
+    return c && c.querySelector('.drip-card-title')?.textContent.trim() && c.querySelector('img') && c.dataset.k; })()`, 20000);
+  if (!id) {
+    const text = await p.eval(`(document.querySelector('#drip-home')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 120)`);
+    return { why: `no card appeared. The page says: "${text}". A profile with no watch history gets no home feed` };
+  }
+  return { p, id: String(id).replace(/^card-/, '') };
+}
+
+/**
  * @typedef {{ok: boolean, detail: string}} Result
- * @typedef {{name: string, lines: number[], what: string, run: (b: Browser) => Promise<Result>}} Check
+ * @typedef {{name: string, lines: number[], what: string, signedIn?: boolean, run: (b: Browser) => Promise<Result>}} Check
  */
 
 /** @type {Check[]} */
@@ -366,6 +388,72 @@ const CHECKS = [
     },
   },
   {
+    name: 'reveal', lines: [2], signedIn: true, what: 'Reveal video deals one card with a thumbnail, title, and channel, and costs one card',
+    async run(b) {
+      const r = await revealCard(b);
+      if ('why' in r) return { ok: false, detail: r.why };
+      const meta = await r.p.eval(`(() => { const c = document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])'); return {
+        cards: document.querySelectorAll('#drip-home .drip-card').length, title: c.querySelector('.drip-card-title').textContent.trim(),
+        channel: (c.querySelector('.drip-meta, .drip-card-meta-row')?.innerText || '').trim().slice(0, 60) }; })()`);
+      const st = await b.state();
+      const ok = meta.cards === 1 && st.tokens.rec === 9 && st.current?.id === r.id;
+      return { ok, detail: `${meta.cards} card: "${meta.title.slice(0, 50)}", ${meta.channel ? `meta "${meta.channel}"` : 'NO META'}, cards left ${st.tokens.rec} (10 before)` };
+    },
+  },
+  {
+    name: 'stash-next-pass', lines: [3], signedIn: true, what: 'Stash keeps the card and adds it to Stash, Reveal next deals a new one for a card, and × clears the page',
+    async run(b) {
+      const r = await revealCard(b);
+      if ('why' in r) return { ok: false, detail: r.why };
+      const { p, id } = r;
+      const card = `document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])')`;
+      const bad = [];
+      await p.click(`${card}.querySelector('.drip-stash')`);
+      const stashed = await p.waitFor(`${card}?.querySelector('.drip-stash')?.getAttribute('aria-pressed') === 'true'`, 5000);
+      if (!stashed || !(await b.state()).backlog.some((/** @type {any} */ v) => v.id === id)) bad.push('Stash did not stash it');
+      await p.click(`${card}.querySelector('.drip-stash')`);
+      const out = await p.waitFor(`${card}?.querySelector('.drip-stash')?.getAttribute('aria-pressed') === 'false'`, 5000);
+      if (!out || (await b.state()).backlog.some((/** @type {any} */ v) => v.id === id)) bad.push('Stashed did not take it back out');
+      await p.click(`${card}.querySelector('.drip-next')`);
+      const next = await p.waitFor(`(() => { const c = ${card}; return c && c.dataset.k !== ${JSON.stringify(`card-${id}`)} && c.querySelector('.drip-card-title')?.textContent.trim() && c.dataset.k; })()`, 20000);
+      const st = await b.state();
+      if (!next) bad.push('Reveal next dealt no new card');
+      else if (st.tokens.rec !== 8) bad.push(`cards left ${st.tokens.rec} after two reveals, not 8`);
+      await p.click(`${card}.querySelector('.drip-pass')`);
+      const cleared = await p.waitFor(`!document.querySelector('#drip-home .drip-card') && ${VISIBLE}(${buttonWith('#drip-home', 'Reveal video')})`, 8000);
+      if (!cleared) bad.push('× left the card up');
+      return { ok: bad.length === 0, detail: bad.length ? bad.join('; ') : 'stash, take out, reveal next, and pass all worked; 8 cards left' };
+    },
+  },
+  {
+    name: 'block', lines: [43], signedIn: true, what: 'Block arms red on the first click, blocks on the second, and the card stays up dimmed',
+    async run(b) {
+      const r = await revealCard(b);
+      if ('why' in r) return { ok: false, detail: r.why };
+      const { p } = r;
+      const card = `document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])')`;
+      if (!(await p.click(`${card}.querySelector('[data-k="card-more"]')`))) return { ok: false, detail: 'no ⋯ button by the title' };
+      const item = `${card}.querySelector('[data-k="block"]')`;
+      if (!(await p.waitFor(`${VISIBLE}(${item})`, 3000))) return { ok: false, detail: '⋯ opened no menu' };
+      const w1 = await p.eval(`${card}.querySelector('.drip-menu').getBoundingClientRect().width`);
+      await p.click(item);
+      const armed = await p.waitFor(`${item}?.classList.contains('is-armed')`, 3000);
+      const w2 = await p.eval(`${card}.querySelector('.drip-menu')?.getBoundingClientRect().width`);
+      // home.js ignores a second click inside DOUBLE_MS, so a double-click can't block. A person's second click is slower.
+      await sleep(700);
+      await p.click(item);
+      const blocked = await p.waitFor(`${card}?.querySelector('.drip-blocked-chip')`, 5000);
+      const st = await b.state();
+      const listed = st.channels.block.length + (st.channelsPending?.block?.length || 0);
+      const bad = [];
+      if (!armed) bad.push('first click did not arm it');
+      if (armed && Math.abs(w1 - w2) > 1) bad.push(`menu width changed ${Math.round(w1)} to ${Math.round(w2)}px when armed`);
+      if (!blocked) bad.push('no Blocked chip after the second click');
+      if (!listed) bad.push('no channel in the block list');
+      return { ok: bad.length === 0, detail: bad.length ? bad.join('; ') : `armed, blocked, card dimmed with its chip, ${listed} channel in the list` };
+    },
+  },
+  {
     name: 'worker-restart', lines: [], what: "stopping drip's service worker loses no state, and the next page still works",
     async run(b) {
       await b.dev('fresh');
@@ -432,6 +520,10 @@ async function main() {
     })();
     console.log(`Chrome for Testing, ${signedIn ? 'signed in' : 'logged out'}, profile ${profile}`);
     for (const c of checks) {
+      if (c.signedIn && !signedIn) {
+        console.log(`SKIP ${c.lines.length ? `line ${c.lines.join(', ')}` : c.name}: needs a signed-in profile (bin/browser-check --login)`);
+        continue;
+      }
       await b.closeExtraTabs();
       let res;
       try {
