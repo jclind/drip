@@ -397,10 +397,12 @@ const CHECKS = [
       if ('why' in r) return { ok: false, detail: r.why };
       const meta = await r.p.eval(`(() => { const c = document.querySelector('#drip-home .drip-card:not(.is-next):not([data-k=\"card-loading\"])'); return {
         cards: document.querySelectorAll('#drip-home .drip-card').length, title: c.querySelector('.drip-card-title').textContent.trim(),
-        channel: (c.querySelector('.drip-meta, .drip-card-meta-row')?.innerText || '').trim().slice(0, 60) }; })()`);
+        channel: (c.querySelector('.drip-meta-channel')?.textContent || '').trim().slice(0, 60) }; })()`);
       const st = await b.state();
-      const ok = meta.cards === 1 && st.tokens.rec === 9 && st.current?.id === r.id;
-      return { ok, detail: `${meta.cards} card: "${meta.title.slice(0, 50)}", ${meta.channel ? `meta "${meta.channel}"` : 'NO META'}, cards left ${st.tokens.rec} (10 before)` };
+      // The channel alone, not the whole meta line: views and age can still be there when the channel selector broke
+      // (Codex, 2026-12-06).
+      const ok = meta.cards === 1 && !!meta.channel && st.tokens.rec === 9 && st.current?.id === r.id;
+      return { ok, detail: `${meta.cards} card: "${meta.title.slice(0, 50)}" by ${meta.channel ? `"${meta.channel}"` : 'NO CHANNEL'}, cards left ${st.tokens.rec} (10 before)` };
     },
   },
   {
@@ -511,6 +513,7 @@ async function main() {
   const profile = argv.includes('--fresh') ? fs.mkdtempSync(path.join(os.tmpdir(), 'drip-browser-')) : PROFILE;
   const b = await Browser.launch({ headed: argv.includes('--headed'), profile });
   let failed = 0;
+  let skipped = 0;
   try {
     // Opening YouTube first also wakes the worker past its install work, which a dev action sent straight after
     // launch can wait on forever.
@@ -525,6 +528,7 @@ async function main() {
     for (const c of checks) {
       if (c.signedIn && !signedIn) {
         console.log(`SKIP ${c.lines.length ? `line ${c.lines.join(', ')}` : c.name}: needs a signed-in profile (bin/browser-check --login)`);
+        skipped++;
         continue;
       }
       await b.closeExtraTabs();
@@ -551,8 +555,11 @@ async function main() {
     await b.close();
     if (profile !== PROFILE) fs.rmSync(profile, { recursive: true, force: true });
   }
-  console.log(failed ? `${failed} of ${checks.length} failed` : `all ${checks.length} passed`);
-  process.exitCode = failed ? 1 : 0;
+  // Skipped checks aren't passes (Codex, 2026-12-06). A run where nothing ran fails, so it can't read as coverage.
+  const ran = checks.length - skipped;
+  const skipNote = skipped ? `, ${skipped} skipped` : '';
+  console.log(ran === 0 ? `nothing ran${skipNote}` : failed ? `${failed} of ${ran} failed${skipNote}` : `all ${ran} passed${skipNote}`);
+  process.exitCode = failed || ran === 0 ? 1 : 0;
 }
 
 main().catch((err) => {
