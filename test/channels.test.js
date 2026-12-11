@@ -354,6 +354,21 @@ test('export carries the lists as they will be after the reset', () => {
   assert.deepEqual(out.channels.block.map(c => c.name), ['Spam']);
 });
 
+test('a channel keeps its picture through export, reset, and import (2026-12-11)', () => {
+  const pic = (/** @type {string} */ id) => `https://yt3.googleusercontent.com/${id}=s160-c-k-c0x00ffffff-no-rj`;
+  const from = settled();
+  from.channels.allow.push({ ...VERI, avatar: pic('veri') });
+  D.allowChannel(from, { ...BLUE, avatar: pic('blue') }, NOW);
+  D.blockChannel(from, { ids: ['@spam'], name: 'Spam', avatar: pic('spam') });
+  D.blockChannel(from, { ids: ['@plain'], name: 'Plain' });
+  const file = JSON.parse(JSON.stringify(D.exportData(from, NOW)));
+  assert.equal('avatar' in file.channels.block[1], false, 'a channel with no picture gets no empty one');
+  const to = settled();
+  D.importData(to, file, NOW);
+  assert.deepEqual(to.channelsPending?.allow.map((c) => c.avatar), [pic('veri'), pic('blue')]);
+  assert.deepEqual(to.channels.block.map((c) => c.avatar), [pic('spam'), undefined]);
+});
+
 test('import adds the lists under the same rules, and an old file without them still imports', () => {
   const state = settled();
   const file = { app: 'drip', format: 1, settings: {}, channels: { allow: [VERI], block: [BLUE] } };
