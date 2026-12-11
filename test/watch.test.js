@@ -1671,3 +1671,15 @@ test("early.css hides Ask's section in the expanded description, and keeps the s
     assert.ok(!hidden.some((s) => s.endsWith(kept) && s.includes('ytd-watch')), `${kept} stays`);
   }
 });
+
+test('early.css clips horizontal overflow on the centered watch page so ambient mode adds no scrollbar', () => {
+  const css = fs.readFileSync(path.join(SRC, 'content/early.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({
+    selectors: m[1].split(',').map((s) => s.trim()),
+    body: m[2],
+  }));
+  const centered = 'ytd-watch-flexy:not([playlist]):not([should-stamp-chat]):not([panel-expanded]):not([engagement-panel-expanded])';
+  const clip = rules.find((r) => r.selectors.includes(centered) && /overflow-x:\s*clip\s*!important/.test(r.body));
+  assert.ok(clip, 'centered ytd-watch-flexy sets overflow-x: clip !important');
+  assert.ok(!rules.some((r) => r.selectors.includes(centered) && /overflow(?:-x)?:\s*hidden/.test(r.body)), 'avoids overflow: hidden');
+});

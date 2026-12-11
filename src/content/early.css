@@ -99,7 +99,13 @@ html:not([data-drip-comments-shown]) .ytp-fullscreen-quick-actions toggle-button
 /* With #related hidden, the right column stays as an empty 428px gap, so the video and what's under it sat left of
    center. Drop the column and center the rest, in default and theater mode. The column comes back for what still
    lives there: a playlist's queue, live chat, and open panels like the transcript or chapters (attributes checked on
-   air 2026-10-15). The theater-mode chat sits outside it but shrinks to nothing without it. */
+   air 2026-10-15). The theater-mode chat sits outside it but shrinks to nothing without it. Centered in default view,
+   YouTube's ambient glow (#cinematics, scaled 1.5x horizontally) reaches past the window's right edge and adds a
+   horizontal scrollbar (Jesse, 2026-12-11). Clip only horizontally so vertical glow and sticky elements still work. */
+ytd-watch-flexy:not([playlist]):not([should-stamp-chat]):not([panel-expanded]):not([engagement-panel-expanded]) {
+  overflow-x: clip !important;
+}
+
 ytd-watch-flexy:not([playlist]):not([should-stamp-chat]):not([panel-expanded]):not([engagement-panel-expanded]) #secondary {
   display: none !important;
 }
