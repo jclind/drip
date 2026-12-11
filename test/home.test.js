@@ -1706,6 +1706,51 @@ test('a past stream is told from an upload in all 83 of YouTube\'s languages (Q3
   }
 });
 
+/**
+ * A grid item whose line has exactly these parts.
+ * @param {any} tab @param {string} id @param {string[]} parts
+ */
+function lineIs(tab, id, ...parts) {
+  const item = tab.browse.querySelectorAll('ytd-rich-item-renderer').find((/** @type {any} */ el) => el.querySelector('a').getAttribute('href') === `/watch?v=${id}`);
+  for (const el of item.querySelectorAll('.ytContentMetadataViewModelMetadataText')) el.remove();
+  for (const part of parts) {
+    const el = new FakeElement(tab.document, 'span');
+    el.className = 'ytContentMetadataViewModelMetadataText';
+    el.textContent = part;
+    item.append(el);
+  }
+}
+
+test('a past stream is one wherever its age sits on the line (Codex and Gemini, 2026-12-11)', async () => {
+  /** @type {[string, string[]][]} */
+  const lines = [
+    ['de-DE', ['NASA', 'vor 18 Std. gestreamt']],
+    ['de-DE', ['NASA', 'und NASA Johnson', 'vor 18 Std. gestreamt']],
+    ['de-DE', ['NASA', '155.534', 'vor 18 Std. gestreamt', 'Neu']],
+    ['ar', ['NASA', '155', '\u061cتم البث قبل 3 أيام']],
+    ['en', ['NASA', 'and Long Ago', '60K', 'Streamed 23h ago']],
+    ['en', ['NASA', '60K', 'Streamed 23h ago\u200f']],
+  ];
+  for (const [lang, parts] of lines) {
+    const world = makeWorld();
+    const tab = await makeTab(world, { lang, grid: ['video:p1', 'video:v1'] });
+    lineIs(tab, 'p1', ...parts);
+    await tab.click('reveal');
+    await tab.advance(100);
+    assert.deepEqual(sentKinds(world), ['streamed:p1', 'video:v1'], parts.join(' · '));
+    assert.equal(world.state.current.id, 'v1');
+  }
+});
+
+test('a channel named like a past stream is no past stream, in another language too (2026-12-11)', async () => {
+  const world = makeWorld();
+  const tab = await makeTab(world, { lang: 'de-DE', grid: ['video-de:v1'] });
+  lineStartsWith(tab, 'v1', 'Streaming Nerds');
+  await tab.click('reveal');
+  await tab.advance(100);
+  assert.deepEqual(sentKinds(world), ['video:v1']);
+});
+
 test('a live stream by two channels has no views or age in another language (2026-12-11)', async () => {
   const world = makeWorld();
   world.state.settings.streams = true;
