@@ -45,7 +45,7 @@ Installing drip opens a welcome page that asks three questions, then gives a tou
 - Watch-page recommendations, end screens, and in-video recommendation cards are hidden. Autoplay is turned off, and each new video opens in theater mode. Playlists and mixes can keep playing.
 - Comments stay behind a Show comments button for each video. The miniplayer is hidden, and playback pauses when you leave the watch page.
 - YouTube's sidebar becomes a short menu. Create and Ask YouTube are hidden. The notification bell and Shorts shelves and links are hidden by default, with switches to show them again. Shorts always open as regular videos.
-- Search ads, injected recommendation shelves, and "people also" rows are hidden. With the search cap on, 10 results show at a time, followed by a free More results button.
+- Search ads, injected recommendation shelves, "people also" rows, and AI summaries are hidden. With the search cap on, 10 results show at a time, followed by a free More results button.
 - Watch pages are centered when there is no playlist queue, live chat, or open panel beside them. Join, merchandise, Clip, Thanks, Ask, and game and channel cards in the description are hidden.
 - With watch time on, playing videos use minutes bought with drops, and running out pauses the video behind a lock. Background audio counts, ads do not. Optional Dry hours stop watching on drops during a daily range. Allowed channels and "I need this one" unlocks play without using minutes. Embeds on other websites and music.youtube.com are outside drip's scope.
 - "I need this one" on the lock unlocks one video for the day, with a typed reason, 3 times a week.

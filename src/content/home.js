@@ -115,12 +115,12 @@
    * @param {string} text
    */
   function plainAge(text) {
-    return text.normalize('NFC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().toLowerCase();
+    return text.normalize('NFC').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().toLowerCase();
   }
 
-  /** Whether an age is a past stream's, in any of YouTube's languages. @param {string} age */
-  function wasStreamed(age) {
-    const text = plainAge(age);
+  /** Whether a part of a card's line is a past stream's age, in any of YouTube's languages. @param {string} part */
+  function wasStreamed(part) {
+    const text = plainAge(part);
     return STREAMED_BEFORE.some((words) => text.startsWith(words)) || STREAMED_AFTER.some((words) => text.endsWith(words));
   }
 
@@ -165,22 +165,26 @@
    * @param {Element} item
    * @param {string} channel Left out of the text checks, so a channel named "Premieres Daily" isn't read as one.
    * @param {string} length
-   * @param {string} age From viewsAndAge, which leaves out the channel, so a channel named "Streamed Highlights" doesn't
-   *   make every upload a past stream (Codex, 2026-10-16).
    * @returns {'video' | 'upcoming' | 'live' | 'streamed' | 'members'}
    */
-  function kindOf(item, channel, length, age) {
+  function kindOf(item, channel, length) {
+    let streamed = false;
     if (item.querySelector(SEL.upcoming) || (item.querySelector(SEL.notify) && !DURATION.test(length))) return 'upcoming';
     for (const el of item.querySelectorAll(SEL.metaPart)) {
       const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (text !== channel && SCHEDULED.test(text)) return 'upcoming';
+      // So a channel named "Streamed Highlights" doesn't make every upload a past stream (Codex, 2026-10-16).
+      if (text === channel) continue;
+      if (SCHEDULED.test(text)) return 'upcoming';
+      // Every part, not only the one viewsAndAge takes for the age: outside English it takes the last of two or more, so
+      // a line with no views, or with a part after the age, hid a past stream (Codex and Gemini, 2026-12-11).
+      if (wasStreamed(text)) streamed = true;
     }
     if (item.querySelector(SEL.members)) return 'members';
     if (item.querySelector(SEL.live)) return 'live';
     // A badge that isn't a length, on a card that isn't live, is an upcoming video's "Upcoming". It was in all 83 of
     // YouTube's languages on 2026-11-10, so this catches what SCHEDULED misses outside English.
     if (length && !DURATION.test(length)) return 'upcoming';
-    return wasStreamed(age) ? 'streamed' : 'video';
+    return streamed ? 'streamed' : 'video';
   }
 
   /**
@@ -208,7 +212,7 @@
       const length = firstText(item, SEL.length);
       const { views, age } = viewsAndAge(item, channel);
       const channelId = Drip.channelId(item.querySelector(SEL.channelLink)?.getAttribute('href') || '');
-      pool.push({ id, title, channel, length, views, age, kind: kindOf(item, channel, length, age), ...(channelId ? { channelIds: [channelId] } : {}) });
+      pool.push({ id, title, channel, length, views, age, kind: kindOf(item, channel, length), ...(channelId ? { channelIds: [channelId] } : {}) });
     }
     return pool;
   }
