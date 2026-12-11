@@ -1977,7 +1977,7 @@
   /** The lists as they'll be after the reset, for Export. @param {State} state */
   function plannedChannels(state) {
     const p = state.channelsPending;
-    const copy = (/** @type {Channel} */ c) => ({ ids: [...c.ids], name: c.name });
+    const copy = (/** @type {Channel} */ c) => ({ ...c, ids: [...c.ids] });
     return {
       allow: [...state.channels.allow, ...(p ? p.allow : [])].map(copy),
       block: state.channels.block.filter((c) => !(p && findChannel(p.unblock, c))).map(copy),
