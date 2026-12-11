@@ -406,6 +406,19 @@ test('early.css hides the marked chip only while Hide Shorts is on (Q2)', () => 
   assert.ok(!hiding.some((s) => s.includes('data-drip-shorts-chip') && !s.startsWith('html[data-drip-hide-shorts]')));
 });
 
+// Signed-in search has an Ask YouTube chip and AI Summary boxes (Jesse, 2026-12-10: hide both). A result's chapters use
+// the Summary's element, so the rule has to ask for the summary's attribute.
+test("early.css hides search's Ask YouTube chip and AI summaries, and leaves chapters and other chips", () => {
+  const css = fs.readFileSync(path.join(SRC, 'content/early.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = /([^{}]+)\{([^}]*)\}/g;
+  const hiding = [...css.matchAll(rule)].filter((m) => /display:\s*none/.test(m[2])).flatMap((m) => m[1].split(',').map((s) => s.trim()));
+  assert.deepEqual(hiding.filter((s) => s.includes('ytd-expandable-metadata-renderer')), ['ytd-search #expandable-metadata:has(> ytd-expandable-metadata-renderer[has-video-summary])']);
+  assert.deepEqual(hiding.filter((s) => s.includes('yt-chip-cloud-chip-renderer')).sort(), [
+    'html[data-drip-hide-shorts] ytd-search yt-chip-cloud-chip-renderer[data-drip-shorts-chip]',
+    'ytd-search yt-chip-cloud-chip-renderer[chip-style="STYLE_AI_MODE_CHIP"]',
+  ]);
+});
+
 // YouTube lays ytd-video-preview-loader over the hovered thumbnail. With only the preview inside it hidden, the empty
 // box took every click on a search thumbnail (Jesse, 2026-12-04).
 test('early.css hides the hover preview and the box YouTube lays over the thumbnail, in every mode', () => {
