@@ -39,7 +39,7 @@ Start from a reloaded extension and refreshed YouTube tabs. The dev panel's Cloc
 23. Open `/feed/subscriptions`, `/feed/explore`, and `/gaming`. Each lands on the token page.
 24. Open `m.youtube.com`. It moves to `www.youtube.com`. Then open DevTools, turn on the device toolbar with any phone picked, and reload youtube.com: the desktop site loads once with the token page and `app=desktop` in the address, and doesn't reload in a loop.
 25. Open a YouTube embed on another site, such as a news article. It plays without drip.
-26. Search for something. At most 10 results show, with no Shorts or "People also watched" shelves, each has a Stash button, and More results shows the next 10.
+26. Search for something. At most 10 results show, with no Shorts or "People also watched" shelves, each has a Stash button, and More results shows the next 10. Signed in, the filter row has no Ask YouTube chip and no result has an AI "Summary" box, but chapters still show.
 
 ## Pages
 

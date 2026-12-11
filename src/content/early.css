@@ -223,6 +223,15 @@ ytd-search ytd-continuation-item-renderer[data-drip-hold] {
   display: none !important;
 }
 
+/* Search, signed in: the filter row's Ask YouTube chip, and the AI "Summary" box on a result (Jesse, 2026-12-10). A
+   result's chapters sit in the same element without has-video-summary, so they stay. The summary's holder goes, since
+   its margins left a gap over Stash. Neither selector reads words, so both work in any language. If YouTube renames
+   these, they just show again. */
+ytd-search yt-chip-cloud-chip-renderer[chip-style="STYLE_AI_MODE_CHIP"],
+ytd-search #expandable-metadata:has(> ytd-expandable-metadata-renderer[has-video-summary]) {
+  display: none !important;
+}
+
 /* Fade each page in (fade.js). Hidden instantly, shown with a slow fade. On a full load YouTube builds the player in
    body > #player, outside ytd-app, and moves it in a few seconds later (seen 2026-10-06), so that fades too. The
    animation is a failsafe, so the page still appears after 5 seconds if fade.js doesn't run. It must outlast fade.js's
