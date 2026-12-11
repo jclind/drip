@@ -1677,11 +1677,44 @@ const sentKinds = (world) => Array.from(world.sent.find((/** @type {any} */ msg)
 test('in another language, upcoming, live, and members-only videos are told apart by markup, not words (Q30, 2026-11-10)', async () => {
   const world = makeWorld();
   const tab = await makeTab(world, { lang: 'de-DE', grid: ['upcoming-de:s1', 'upcoming-ja:s2', 'live-de:l1', 'members-de:m1', 'video-de:v1', 'streamed-de:p1'] });
+  lineStartsWith(tab, 'p1', 'NASASpaceflight');
   await tab.click('reveal');
   await tab.advance(100);
-  // A past stream has no markup of its own, only "gestreamt" in its age, so outside English it reads as a video.
-  assert.deepEqual(sentKinds(world), ['upcoming:s1', 'upcoming:s2', 'live:l1', 'members:m1', 'video:v1', 'video:p1']);
+  // A past stream has no markup of its own, only "gestreamt" in its age.
+  assert.deepEqual(sentKinds(world), ['upcoming:s1', 'upcoming:s2', 'live:l1', 'members:m1', 'video:v1', 'streamed:p1']);
   assert.equal(world.state.current.id, 'v1', 'the upcoming videos before it are not dealt');
+});
+
+// Ages as YouTube wrote them on 2026-12-11 for past streams and uploads, one per unit of time, in each of its languages.
+/** @type {Record<string, {streamed: string[], normal: string[]}>} */
+const AGES = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'youtube-ages.json'), 'utf8'));
+
+test('a past stream is told from an upload in all 83 of YouTube\'s languages (Q30, 2026-12-11)', async () => {
+  assert.equal(Object.keys(AGES).length, 83);
+  for (const [lang, ages] of Object.entries(AGES)) {
+    const all = [...ages.streamed.map((age) => ['streamed', age]), ...ages.normal.map((age) => ['video', age])];
+    assert.ok(ages.streamed.length && ages.normal.length, lang);
+    const world = makeWorld();
+    const tab = await makeTab(world, { lang, grid: all.map((_, i) => `video:v${i}`) });
+    const items = tab.browse.querySelectorAll('ytd-rich-item-renderer');
+    all.forEach((_, i) => lineStartsWith(tab, `v${i}`, 'Some Channel'));
+    all.forEach(([, age], i) => { items[i].querySelectorAll('.ytContentMetadataViewModelMetadataText').at(-1).textContent = age; });
+    await tab.click('reveal');
+    await tab.advance(100);
+    assert.deepEqual(sentKinds(world), all.map(([kind], i) => `${kind}:v${i}`), lang);
+    assert.equal(world.state.current.id, `v${ages.streamed.length}`, `${lang}: no past stream is dealt`);
+  }
+});
+
+test('a live stream by two channels has no views or age in another language (2026-12-11)', async () => {
+  const world = makeWorld();
+  world.state.settings.streams = true;
+  const tab = await makeTab(world, { lang: 'de-DE', grid: ['live-de:l1'] });
+  lineStartsWith(tab, 'l1', 'NASA', 'und NASA Johnson');
+  await tab.click('reveal');
+  await tab.advance(100);
+  const sent = world.sent.find((msg) => msg.type === 'reveal');
+  assert.deepEqual(Array.from(sent.candidates, (/** @type {any} */ v) => [v.id, v.kind, v.channel, v.views, v.age]), [['l1', 'live', 'NASA', '', '']]);
 });
 
 test('a length written with dots is a length, so Finnish videos are dealt (Q30, 2026-11-10)', async () => {
