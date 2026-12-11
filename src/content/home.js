@@ -60,9 +60,28 @@
   };
   const AGE = /\bago$/i;
   const VIEWS = /^[\d.,]+\s?[KMB]?(\s+views?)?$/i;
-  // A past stream's markup is a normal video's, except its age reads "Streamed 23h ago". English only, like AGE. No
-  // class, attribute, link, or thumbnail marks one in any of YouTube's 83 languages (checked 2026-11-10).
-  const STREAMED = /^streamed\b/i;
+  // A past stream's markup is a normal video's: no class, attribute, link, or thumbnail marks one in any of YouTube's 83
+  // languages (checked 2026-11-10). Only its age does, "Streamed 23h ago" or "vor 18 Std. gestreamt". Each language puts
+  // the same words before or after a normal age, so these are the words, read from two channels' streams tabs in all 83
+  // (2026-12-11, test/fixtures/youtube-ages.json). A language YouTube rewords or adds reads as a normal video.
+  const STREAMED_BEFORE = [
+    'Gestroom', 'Yayım vaxtı:', 'Streaming', 'Distrim pada', 'Preneseno', 'Emès', 'Vysíláno', 'Blev streamet',
+    'Otseülekanne toimus', 'Streamed', 'Emitido', 'Transmitido', 'Nai-stream', 'Diffusé', 'Emitiuse',
+    'Vrijeme streaminga:', 'Kusakazwe', 'Streymt', 'Trasmesso in streaming', 'Ilitiririshwa', 'Straumēts:',
+    'Perduota srautu', 'Streamelve', 'Gestreamd:', 'Strømmet', 'Translatsiya', 'Transmisja odbyła się',
+    'Transmis live', 'Transmetuar', 'Streamované', 'Pretočno predvajano', 'Strimovano:', 'Striimattu',
+    'Streamat', 'Phát trực tiếp', 'Трансляцыя адбывалася', 'Предавано поточно', 'Көрсетілген уақыты:',
+    'Стримувано', 'Трансляция закончилась', 'Стримовано:', 'Трансляція відбулася', 'Μεταδόθηκε',
+    'Հեռարձակումն ավարտվել է', 'שודר', 'سلسلہ بندی کا وقت', 'تم البث', 'پخش جریانی', 'ஸ்ட்ரீம் செய்யப்பட்டது:',
+    'ප්\u200dරවාහය කළේ', 'สตรีมแล้วเมื่อ', 'ຖ່າຍທອດເມື່ອ', 'სტრიმინგი შესრულდა', 'የተለቀቀው', 'បានផ្សាយផ្ទាល់',
+    '直播时间：', '直播時間：', '스트리밍 시간:',
+  ].map(plainAge);
+  const STREAMED_AFTER = [
+    'gestreamt', 'igorri zen zuzenean', 'yayınlandı', 'көрсөтүлдү', 'дамжууллаа', 'स्ट्रिम गरिएको',
+    'वाजता प्रवाहित केला', 'स्ट्रीम किया गया', 'ষ্ট্ৰীম কৰা হৈছিল', 'এ স্ট্রীম হয়েছে', 'ਸਟ੍ਰੀਮ ਕੀਤਾ ਗਿਆ',
+    'સ્ટ્રીમ કરાયેલો', 'ଷ୍ଟ୍ରିମ୍ ହେଉଛି', 'స్ట్రీమ్ అయ్యింది', 'ಸ್ಟ್ರೀಮ್ ಮಾಡಲಾಗಿದೆ', 'സ്\u200cട്രീം ചെയ്തു',
+    'က ထုတ်လွှင့်ခဲ့သည်', '曾經串流', 'に配信済み',
+  ].map(plainAge);
   // An upcoming video's line under the title. English only too, but kindOf also knows one by its badge.
   const SCHEDULED = /^(scheduled for|premieres)\b/i;
   // A video's length. Six of YouTube's 83 languages write it with dots, Finnish "4.03.56" among them (2026-11-10).
@@ -92,6 +111,20 @@
   }
 
   /**
+   * An age, or a word of one, ready to compare: no joiners or direction marks, which YouTube writes inside some scripts.
+   * @param {string} text
+   */
+  function plainAge(text) {
+    return text.normalize('NFC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().toLowerCase();
+  }
+
+  /** Whether an age is a past stream's, in any of YouTube's languages. @param {string} age */
+  function wasStreamed(age) {
+    const text = plainAge(age);
+    return STREAMED_BEFORE.some((words) => text.startsWith(words)) || STREAMED_AFTER.some((words) => text.endsWith(words));
+  }
+
+  /**
    * Whether a grid item's page is in English, so its line under the title can be read by its words. A page without a
    * lang counts as English, which is how drip read every page before 2026-11-10.
    * @param {Element} item
@@ -103,8 +136,9 @@
   /**
    * The views and age from a grid item's line under the title, as YouTube writes them, or '' for a part it lacks.
    * English is read by its words, so a bare "184K" gets "views" and the age is the part ending in "ago". In another
-   * language they're the line's last two parts, kept as YouTube wrote them, "2,2 Mio." and "vor 23 Std.". A line of
-   * one part, like a live stream's "189 aktive Zuschauer", gives neither, as "193 watching" does in English.
+   * language they're the line's last two parts, kept as YouTube wrote them, "2,2 Mio." and "vor 23 Std.". A live stream
+   * has neither, only "193 watching". With two channels its line is "und Druski · 189 aktive Zuschauer", two parts that
+   * would read as both.
    * @param {Element} item
    * @param {string} channel Left out, in case a channel's name is a number or ends in "ago" (Codex, 2026-10-14).
    */
@@ -115,6 +149,7 @@
       const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (text && text !== channel) parts.push(text);
     }
+    if (item.querySelector(SEL.live)) return { views: '', age: '' };
     if (!inEnglish(item)) return parts.length < 2 ? { views: '', age: '' } : { views: parts[parts.length - 2], age: parts[parts.length - 1] };
     let views = '';
     let age = '';
@@ -145,7 +180,7 @@
     // A badge that isn't a length, on a card that isn't live, is an upcoming video's "Upcoming". It was in all 83 of
     // YouTube's languages on 2026-11-10, so this catches what SCHEDULED misses outside English.
     if (length && !DURATION.test(length)) return 'upcoming';
-    return STREAMED.test(age) ? 'streamed' : 'video';
+    return wasStreamed(age) ? 'streamed' : 'video';
   }
 
   /**
