@@ -1687,8 +1687,8 @@ test('early.css clips horizontal overflow on the centered watch page so ambient 
 test('early.css keeps the right column for an open chat only, not for every video that has one', () => {
   // A premiere's chat replay starts closed, with should-stamp-chat set and nothing in the column (2026-12-27).
   const css = fs.readFileSync(path.join(SRC, 'content/early.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const rule = css.split('}').find((r) => /^\s*ytd-watch-flexy[^{,]* #secondary\s*\{/.test(r) && /display:\s*none/.test(r));
-  assert.ok(rule, 'a rule drops #secondary');
-  assert.ok(rule.includes(':not([live-chat-present-and-expanded])'), 'an open chat keeps it');
+  const rules = css.split('}').filter((r) => /^\s*ytd-watch-flexy:not\(\[playlist\]\)/.test(r));
+  assert.equal(rules.length, 3, 'clip, drop #secondary, center #columns');
+  for (const rule of rules) assert.ok(rule.includes(':not([live-chat-present-and-expanded])'), 'an open chat keeps it');
   assert.ok(!css.includes('should-stamp-chat'), "having a chat isn't enough");
 });

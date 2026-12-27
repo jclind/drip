@@ -386,16 +386,18 @@ const CHECKS = [
     async run(b) {
       await b.dev('minutes+15');
       const p = await b.page(VIDEO);
+      // Wide enough for two columns, whatever size the window is.
+      await p.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
       const theater = await p.waitFor(`document.querySelector('ytd-watch-flexy')?.hasAttribute('theater')`, 15000);
       await sleep(1500);
       const side = await p.eval(`${visible('ytd-watch-flexy #related')} || ${visible('ytd-watch-flexy #secondary #related')}`);
       const off = `(() => { const r = document.querySelector('ytd-watch-flexy ytd-watch-metadata')?.getBoundingClientRect();
         return r && r.width ? Math.round(r.x + r.width / 2 - document.documentElement.clientWidth / 2) + 0 : null; })()`;
-      const plain = await p.eval(off);
+      const settled = async () => { await p.waitFor(`Math.abs(${off} ?? 99) <= 8`); return p.eval(off); };
+      const plain = await settled();
       await p.goto(CLOSED_CHAT);
       const closed = await p.waitFor(`document.querySelector('ytd-watch-flexy[should-stamp-chat][theater] ytd-live-chat-frame#chat[collapsed]') && true`, 15000);
-      await sleep(1500);
-      const chat = await p.eval(off);
+      const chat = await settled();
       const centered = [plain, chat].every((/** @type {number | null} */ v) => v !== null && Math.abs(v) <= 8);
       return { ok: !!theater && !side && !!closed && centered, detail: `theater ${theater ? 'on' : 'OFF'}, suggestions column ${side ? 'VISIBLE' : 'hidden'}, ${plain}px off center, ${closed ? `${chat}px with a closed chat` : 'NO CLOSED CHAT on the test video'}` };
     },

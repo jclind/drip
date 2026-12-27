@@ -87,8 +87,14 @@ function pages() {
       // has its chat replay. Last, because a second video watched takes the home page's feed nudge away.
       name: 'watch, closed chat',
       url: 'https://www.youtube.com/watch?v=WMweEpGlu_U',
-      need: [['early.css chat', 'ytd-watch-flexy[should-stamp-chat] ytd-live-chat-frame#chat[collapsed]']],
+      need: [['closed chat replay', 'ytd-watch-flexy[should-stamp-chat] ytd-live-chat-frame#chat[collapsed]']],
       centered: true,
+    },
+    {
+      // NASA's Webb launch, a past stream, so its chat replay starts open. early.css keeps the column by this attribute.
+      name: 'watch, open chat',
+      url: 'https://www.youtube.com/watch?v=7nT7JGZMbtM',
+      need: [['early.css open chat', 'ytd-watch-flexy[live-chat-present-and-expanded] ytd-live-chat-frame#chat:not([collapsed])']],
     },
   ];
 }
@@ -190,13 +196,14 @@ async function main() {
       const missing = page.need.filter(([k]) => !(counts[k] > 0));
       const wrong = missing.length ? [`missing ${missing.map(([k]) => k).join(', ')}`] : [];
       for (const [k, s] of missing) failures.push(`${page.name}: ${k} (${s})`);
-      if (page.centered) {
+      if (page.centered && !missing.length) {
         // Give the layout up to 10 seconds to settle, since a chat can close after the page draws.
         /** @type {number | null} */
         let off = null;
         for (let i = 0; i < 20; i++) {
           await sleep(500);
           const res = await cdp('Runtime.evaluate', { expression: offCenter(), returnByValue: true });
+          if (res.result?.exceptionDetails) throw new Error(`measuring ${page.name}: ${res.result.exceptionDetails.exception?.description}`);
           off = res.result?.result?.value ?? null;
           if (off !== null && Math.abs(off) <= CENTER_SLACK) break;
         }
