@@ -30,6 +30,8 @@ const ROOT = path.resolve(__dirname, '..');
 const PROFILE = process.env.DRIP_TEST_PROFILE || path.join(os.homedir(), '.config/drip-test/profile');
 const OUT = path.join(ROOT, 'dist/browser-check');
 const VIDEO = 'https://www.youtube.com/watch?v=jNQXAC9IVRw';
+// A premiere, so its chat replay starts closed (BTS's "Butter"). A past live stream's starts open.
+const CLOSED_CHAT = 'https://www.youtube.com/watch?v=WMweEpGlu_U';
 const SHORT = 'https://www.youtube.com/shorts/jNQXAC9IVRw';
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -380,14 +382,22 @@ const CHECKS = [
     },
   },
   {
-    name: 'watch-layout', lines: [14], what: 'a watch page opens in theater mode with no sidebar',
+    name: 'watch-layout', lines: [14], what: "a watch page opens in theater mode with no sidebar, centered, and a closed chat replay doesn't push it left",
     async run(b) {
       await b.dev('minutes+15');
       const p = await b.page(VIDEO);
       const theater = await p.waitFor(`document.querySelector('ytd-watch-flexy')?.hasAttribute('theater')`, 15000);
       await sleep(1500);
       const side = await p.eval(`${visible('ytd-watch-flexy #related')} || ${visible('ytd-watch-flexy #secondary #related')}`);
-      return { ok: !!theater && !side, detail: `theater ${theater ? 'on' : 'OFF'}, suggestions column ${side ? 'VISIBLE' : 'hidden'}` };
+      const off = `(() => { const r = document.querySelector('ytd-watch-flexy ytd-watch-metadata')?.getBoundingClientRect();
+        return r && r.width ? Math.round(r.x + r.width / 2 - document.documentElement.clientWidth / 2) + 0 : null; })()`;
+      const plain = await p.eval(off);
+      await p.goto(CLOSED_CHAT);
+      const closed = await p.waitFor(`document.querySelector('ytd-watch-flexy[should-stamp-chat][theater] ytd-live-chat-frame#chat[collapsed]') && true`, 15000);
+      await sleep(1500);
+      const chat = await p.eval(off);
+      const centered = [plain, chat].every((/** @type {number | null} */ v) => v !== null && Math.abs(v) <= 8);
+      return { ok: !!theater && !side && !!closed && centered, detail: `theater ${theater ? 'on' : 'OFF'}, suggestions column ${side ? 'VISIBLE' : 'hidden'}, ${plain}px off center, ${closed ? `${chat}px with a closed chat` : 'NO CLOSED CHAT on the test video'}` };
     },
   },
   {
