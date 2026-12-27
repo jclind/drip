@@ -116,6 +116,24 @@ ytd-watch-flexy:not([playlist]):not([live-chat-present-and-expanded]):not([panel
   justify-content: center !important;
 }
 
+/* YouTube is giving some accounts a strip of buttons down the right edge in default view: More videos, Description,
+   Comments, and Ask, plus Live chat or Playlist when there is one. More videos and Comments open what drip hides, so
+   the strip goes, and so does the 77px YouTube holds for it, which sat the page 39px left of center. That layout also
+   hides the description under the video, because the strip opens it, so it comes back here. Theater mode has neither.
+   Closing a playlist's queue sets playlist-collapsed, and only the strip can open it again, so the strip shows until
+   then (Jesse, 2026-12-27, checked on air that day). */
+ytd-watch-flexy:not([playlist-collapsed]) #fixed-side-menu {
+  display: none !important;
+}
+
+ytd-watch-flexy[show-fixed-side-menu]:not([playlist-collapsed]) {
+  --ytd-watch-flexy-fixed-side-menu-width: 0px !important;
+}
+
+ytd-watch-flexy[show-fixed-side-menu] ytd-watch-metadata[hide-description] #description {
+  display: block !important;
+}
+
 /* Under the video: Join (a paid membership), the merch shelf, and the flexible action buttons other than Save and
    Download, which on some videos are Clip, Thanks, and Ask. Download stays for drip's Downloads menu entry (Jesse,
    2026-10-15). At full width the "..." menu doesn't hold these, so they're gone, not moved. Save is matched by its

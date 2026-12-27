@@ -1692,3 +1692,10 @@ test('early.css keeps the right column for an open chat only, not for every vide
   for (const rule of rules) assert.ok(rule.includes(':not([live-chat-present-and-expanded])'), 'an open chat keeps it');
   assert.ok(!css.includes('should-stamp-chat'), "having a chat isn't enough");
 });
+
+test("early.css hides YouTube's side strip, its width, and brings back the description it replaces", () => {
+  const css = fs.readFileSync(path.join(SRC, 'content/early.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /ytd-watch-flexy:not\(\[playlist-collapsed\]\) #fixed-side-menu\s*\{\s*display:\s*none\s*!important/);
+  assert.match(css, /ytd-watch-flexy\[show-fixed-side-menu\]:not\(\[playlist-collapsed\]\)\s*\{\s*--ytd-watch-flexy-fixed-side-menu-width:\s*0px\s*!important/);
+  assert.match(css, /\[show-fixed-side-menu\] ytd-watch-metadata\[hide-description\] #description\s*\{\s*display:\s*block\s*!important/);
+});
