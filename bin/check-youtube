@@ -105,8 +105,8 @@ const CENTER_SLACK = 8;
 /**
  * Page code that applies early.css and returns how far the block under the video sits from the window's middle, in
  * pixels, or null if it isn't there. A constructed stylesheet, because YouTube's CSP can block a style tag.
- * YouTube gives some visitors, picked at random, a 77px strip of buttons down the right edge in default view
- * (2026-12-27). The page centers in what's left, so the strip's width comes off the window's.
+ * YouTube gives some visitors, picked at random, a strip of buttons down the right edge in default view, and hides the
+ * description under the video (2026-12-27). early.css undoes both, so a missing description counts as not there.
  */
 function offCenter() {
   const css = fs.readFileSync(path.join(ROOT, 'src/content/early.css'), 'utf8');
@@ -117,10 +117,9 @@ function offCenter() {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, window.__dripCss];
     }
     const box = document.querySelector('ytd-watch-flexy ytd-watch-metadata')?.getBoundingClientRect();
-    const strip = document.querySelector('ytd-watch-flexy #fixed-side-menu')?.getBoundingClientRect();
-    const right = strip && strip.width ? strip.x : document.documentElement.clientWidth;
+    if (!document.querySelector('ytd-watch-metadata #description')?.getBoundingClientRect().height) return null;
     // + 0 turns -0 into 0. DevTools can't return -0 as a plain value.
-    return box && box.width ? Math.round(box.x + box.width / 2 - right / 2) + 0 : null;
+    return box && box.width ? Math.round(box.x + box.width / 2 - document.documentElement.clientWidth / 2) + 0 : null;
   })()`;
 }
 
@@ -208,7 +207,7 @@ async function main() {
           if (off !== null && Math.abs(off) <= CENTER_SLACK) break;
         }
         if (off === null || Math.abs(off) > CENTER_SLACK) {
-          const how = off === null ? 'nothing under the video to measure' : `what's under the video is ${Math.abs(off)}px ${off < 0 ? 'left' : 'right'} of center`;
+          const how = off === null ? 'no description under the video' : `what's under the video is ${Math.abs(off)}px ${off < 0 ? 'left' : 'right'} of center`;
           wrong.push(how);
           failures.push(`${page.name}: ${how} (early.css, the ytd-watch-flexy #secondary rules)`);
         }
