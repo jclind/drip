@@ -1532,6 +1532,23 @@ test('a slow load with no player yet waits for the page to finish loading before
   assert.ok(tab.broken());
 });
 
+test('time in a hidden tab does not count toward a broken player (2026-12-31)', async () => {
+  const world = makeWorld();
+  const tab = makeTab(world, 'aaa');
+  // YouTube can wait to build the player until a hidden tab shows, so the player is missing the whole time.
+  tab.document.hidden = true;
+  tab.noPlayer = true;
+  await settle();
+  for (let i = 0; i < 40; i++) { world.advance(1); await tab.second(); }
+  assert.equal(tab.broken(), null, 'not while the tab is hidden');
+  tab.document.hidden = false;
+  for (let i = 0; i < 9; i++) { world.advance(1); await tab.second(); }
+  assert.equal(tab.broken(), null, 'the 10 seconds start when the tab shows');
+  for (let i = 0; i < 3; i++) { world.advance(1); await tab.second(); }
+  assert.ok(tab.broken(), 'a player still missing after that is reported');
+  assert.ok(tab.root.hasAttribute('data-drip-broken'));
+});
+
 test('a missed video selector fails open without pausing through YouTube controls on later ticks (Q25, A18)', async () => {
   const world = makeWorld();
   const tab = makeTab(world, 'aaa');

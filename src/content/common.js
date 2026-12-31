@@ -406,7 +406,9 @@
    * Reports a break when `selector` matches nothing for 10 seconds straight on a page where it should. The 10 seconds
    * start once the page has loaded: on slow 3G YouTube took longer than that to build the player, and the banner said
    * drip was broken (Jesse, 2026-11-09). Loaded means the window's load event on a full load, and YouTube's
-   * navigate-finish after an in-page navigation, or LOAD_WAIT_MS if neither comes.
+   * navigate-finish after an in-page navigation, or LOAD_WAIT_MS if neither comes. Time in a hidden tab doesn't count:
+   * YouTube can put off building the player there until the tab shows, 37 seconds in one run, and the banner went up as
+   * the player arrived (2026-12-31).
    * @param {keyof typeof BROKEN} what
    * @param {string} selector
    * @param {(pathname: string) => boolean} onPage
@@ -438,6 +440,10 @@
       if (!onPage(location.pathname) || document.querySelector(selector) || loading()) {
         missingSince = -1;
         reported = false;
+        return;
+      }
+      if (document.hidden) {
+        missingSince = -1;
         return;
       }
       // performance.now, so a clock change (or the dev clock jumping) doesn't read as 10 seconds gone (Codex, 2026-11-04).
