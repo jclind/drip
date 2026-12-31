@@ -402,13 +402,17 @@
   /** The longest watchFor waits for a page to finish loading before it starts counting anyway. */
   const LOAD_WAIT_MS = 60000;
 
+  /** A gap this long between watchFor's one-second checks means the tab was frozen or the computer slept. */
+  const FROZEN_MS = 5000;
+
   /**
    * Reports a break when `selector` matches nothing for 10 seconds straight on a page where it should. The 10 seconds
    * start once the page has loaded: on slow 3G YouTube took longer than that to build the player, and the banner said
    * drip was broken (Jesse, 2026-11-09). Loaded means the window's load event on a full load, and YouTube's
    * navigate-finish after an in-page navigation, or LOAD_WAIT_MS if neither comes. Time in a hidden tab doesn't count:
    * YouTube can put off building the player there until the tab shows, 37 seconds in one run, and the banner went up as
-   * the player arrived (2026-12-31).
+   * the player arrived (2026-12-31). Neither does time the checks didn't run: a tab frozen before the next check never
+   * sees document.hidden (Codex and Gemini, 2026-12-31).
    * @param {keyof typeof BROKEN} what
    * @param {string} selector
    * @param {(pathname: string) => boolean} onPage
@@ -422,6 +426,7 @@
     /** When an in-page navigation started, by performance.now, until YouTube says it finished. -1 when none is pending. */
     let navSince = -1;
     const startedAt = performance.now();
+    let checkedAt = startedAt;
     document.addEventListener('yt-navigate-start', () => {
       missingSince = -1;
       navSince = performance.now();
@@ -437,12 +442,14 @@
         clearInterval(timer);
         return;
       }
+      const frozen = performance.now() - checkedAt > FROZEN_MS;
+      checkedAt = performance.now();
       if (!onPage(location.pathname) || document.querySelector(selector) || loading()) {
         missingSince = -1;
         reported = false;
         return;
       }
-      if (document.hidden) {
+      if (document.hidden || frozen) {
         missingSince = -1;
         return;
       }

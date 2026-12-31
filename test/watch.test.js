@@ -1549,6 +1549,23 @@ test('time in a hidden tab does not count toward a broken player (2026-12-31)', 
   assert.ok(tab.root.hasAttribute('data-drip-broken'));
 });
 
+test('time a frozen tab spends without a single check does not count toward a broken player (Codex and Gemini, 2026-12-31)', async () => {
+  const world = makeWorld();
+  const tab = makeTab(world, 'aaa');
+  tab.noPlayer = true;
+  await settle();
+  for (let i = 0; i < 2; i++) { world.advance(1); await tab.second(); }
+  // Frozen, then back in front, with no check in between to see document.hidden.
+  world.advance(40);
+  await tab.second();
+  assert.equal(tab.broken(), null, 'not on the first check back');
+  assert.equal(tab.root.hasAttribute('data-drip-broken'), false);
+  for (let i = 0; i < 9; i++) { world.advance(1); await tab.second(); }
+  assert.equal(tab.broken(), null, 'the 10 seconds start over');
+  for (let i = 0; i < 3; i++) { world.advance(1); await tab.second(); }
+  assert.ok(tab.broken(), 'a player still missing after that is reported');
+});
+
 test('a missed video selector fails open without pausing through YouTube controls on later ticks (Q25, A18)', async () => {
   const world = makeWorld();
   const tab = makeTab(world, 'aaa');
