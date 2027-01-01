@@ -21,7 +21,7 @@ function makePage() {
     const self = {
       id,
       ...props,
-      get parentElement() { return row.includes(self) ? below : null; },
+      get parentElement() { return self.movedTo || (row.includes(self) ? below : null); },
       get nextElementSibling() { return row[row.indexOf(self) + 1] || null; },
       remove() { if (row.includes(self)) row.splice(row.indexOf(self), 1); },
       /** @param {any} node */
@@ -73,6 +73,16 @@ test('the button goes back above the comments when YouTube moves them ahead of i
   page.row.splice(0, 0, page.comments);
   page.tick();
   assert.deepEqual(page.ids(), ['drip-show-comments', 'comments', 'description']);
+});
+
+test('the button follows the comments into a new container', () => {
+  const page = makePage();
+  const button = page.row.find((e) => e.id === 'drip-show-comments');
+  // Left behind in the old container, which still comes first in the document.
+  button.movedTo = {};
+  page.tick();
+  assert.ok(!page.row.includes(button));
+  assert.deepEqual(page.ids(), ['description', 'drip-show-comments', 'comments']);
 });
 
 test('Show comments takes the button away and leaves the other box', () => {
