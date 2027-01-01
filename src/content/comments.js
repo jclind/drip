@@ -31,7 +31,10 @@
       button?.remove();
       return;
     }
-    if (button && button.nextElementSibling === comments) return;
+    // Above the comments, but not always right above. Another extension can keep its own box right above them, like
+    // sift's comment search, and insisting on that spot made the two trade places every half second.
+    if (button && button.parentElement === comments.parentElement
+      && button.compareDocumentPosition(comments) & Node.DOCUMENT_POSITION_FOLLOWING) return;
     button?.remove();
     comments.before(
       h('div', { id: 'drip-show-comments', class: 'drip-ui' },
